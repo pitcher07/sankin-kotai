@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>東海道道中図（小田原→江戸）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet">
+<style>
+  /* 参勤交代シミュ 4.5-02 ― 入口の道中図。町（場面）を選んで 3D の画面（view3d.html）に入る。色づかいは view3d.html と同じ */
+  :root {
+    --paper: #f3ecdc; --land: #efe5cc; --ink: #2b2620; --sub: #6b6152; --line: #d8ccb2; --card: #fffaf0;
+    --accent: #a8322d; --kaido: #8b6a48; --sea: #bcd0d0; --sea-line: #8eaab0; --water: #5f8fa6; --dochu: #3f5f7a; --mount: #9bb0a0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif; }
+  #app { display: flex; height: 100%; }
+  #mapWrap { flex: 1; min-width: 0; position: relative; background: var(--land); }
+  #map { width: 100%; height: 100%; display: block; }
+  #panel { width: 360px; flex: none; overflow-y: auto; padding: 16px 16px 24px; border-left: 1px solid var(--line); background: var(--paper); }
+  h1 { font: 400 24px "Yuji Syuku", "Yu Mincho", serif; letter-spacing: .12em; margin: 0 0 4px; }
+  .lead { font-size: 12.5px; color: var(--sub); line-height: 1.7; margin: 0 0 14px; }
+  .scene { border: 1px solid var(--line); border-radius: 6px; background: var(--card); padding: 9px 11px; margin: 0 0 4px; cursor: pointer; }
+  .scene:hover, .scene.hot { border-color: var(--accent); }
+  .scene.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; cursor: default; }
+  .scene .row { display: flex; align-items: baseline; gap: 8px; }
+  .scene .kind { font-size: 11px; color: #fff; background: var(--accent); border-radius: 3px; padding: 1px 5px; flex: none; }
+  .scene .kind.dochu { background: var(--dochu); }
+  .scene .kind.edo { background: var(--ink); }
+  .scene b { font: 600 16px "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .06em; }
+  .scene .km { margin-left: auto; font-size: 11.5px; color: var(--sub); white-space: nowrap; }
+  .scene .more { display: none; margin-top: 6px; }
+  .scene.sel .more { display: block; }
+  .scene p { font-size: 12.5px; line-height: 1.7; margin: 0 0 8px; }
+  .scene .meta { font-size: 11.5px; color: var(--sub); line-height: 1.6; margin: 0 0 8px; }
+  a.btn { display: inline-block; font-size: 13px; padding: 6px 12px; margin: 0 4px 6px 0; border: 1px solid var(--line); background: #fff; border-radius: 4px; color: var(--ink); text-decoration: none; }
+  a.btn:hover { border-color: var(--accent); }
+  a.btn.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .views { font-size: 11.5px; color: var(--sub); }
+  .views a { display: inline-block; font-size: 12px; color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--sub); margin: 0 8px 4px 0; }
+  .views a:hover { color: var(--accent); border-color: var(--accent); }
+  .gap { font-size: 11.5px; color: var(--sub); margin: 0 0 4px 14px; padding: 3px 0 3px 12px; border-left: 2px dotted var(--kaido); line-height: 1.5; }
+  .gap.cont { border-left-style: solid; border-color: var(--line); }
+  h2 { font-size: 12px; color: var(--sub); margin: 18px 0 6px; letter-spacing: .1em; border-bottom: 1px solid var(--line); padding-bottom: 4px; font-weight: normal; }
+  .note { font-size: 11.5px; color: var(--sub); line-height: 1.7; margin: 0 0 6px; }
+  .note a { color: var(--sub); }
+  /* 地図の上の文字 */
+  #map text { font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; fill: var(--ink); }
+  #map .vt { writing-mode: vertical-rl; text-orientation: upright; }
+  #map .st { cursor: pointer; }
+  #map .seg { cursor: pointer; }
+  #map .hit { stroke: transparent; fill: none; stroke-linecap: round; cursor: pointer; }
+  #tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font-size: 12px; line-height: 1.5; box-shadow: 0 2px 8px rgba(43,38,32,.15); white-space: nowrap; }
+  /* 道中の早送り（#tabi=…） */
+  #tabi { width: 360px; flex: none; overflow-y: auto; padding: 16px 16px 24px; border-left: 1px solid var(--line); background: var(--paper); }
+  #tabi[hidden], #panel[hidden] { display: none; }
+  #tabi .route { font: 600 20px "Yu Mincho", serif; letter-spacing: .06em; margin: 2px 0 2px; }
+  #tabi .dist { font-size: 12px; color: var(--sub); line-height: 1.6; margin: 0 0 10px; }
+  #tabi .clock { font: 600 16px "Yu Mincho", serif; margin: 0 0 8px; }
+  #tabi .now { min-height: 76px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; background: var(--card); padding: 8px 10px; margin: 0 0 8px; }
+  #tabi .now b { display: block; font: 600 17px "Yu Mincho", serif; letter-spacing: .06em; }
+  #tabi .now span { font-size: 12.5px; line-height: 1.6; }
+  #tabi canvas { width: 100%; height: 96px; display: block; margin: 0 0 8px; }
+  #tabi button { font: inherit; font-size: 13px; padding: 6px 12px; margin: 0 4px 6px 0; border: 1px solid var(--line); background: #fff; border-radius: 4px; cursor: pointer; }
+  #tabi button.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  #tabi ol { list-style: none; padding: 0; margin: 4px 0 10px; font-size: 12.5px; line-height: 1.55; }
+  #tabi li { padding: 3px 0 3px 8px; border-left: 2px solid var(--line); }
+  #tabi li.big { border-left-color: var(--accent); }
+  #tabi li { animation: logIn .5s ease-out; }
+  @keyframes logIn { from { opacity: 0; transform: translateY(-6px); background: #f6e3cf; } to { opacity: 1; transform: none; background: transparent; } }
+  #tabi li .k { color: var(--sub); font-size: 11px; margin-right: 6px; }
+  /* 指で触る画面（7.5-01）：押す所を大きく。字を勝手に大きくさせない */
+  @media (pointer: coarse) {
+    body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+    a.btn, #tabi button { padding: 10px 16px; } .views { line-height: 2.4; } .views a { font-size: 13.5px; margin: 0 14px 4px 0; padding: 3px 0; } #tip { display: none; }
+  }
+  @media (max-width: 820px) {
+    #app { flex-direction: column; height: auto; }
+    #mapWrap { height: auto; aspect-ratio: var(--ar, 1.16); flex: none; } /* 図の縦横比に合わせる（--ar は下の JS で入れる） */
+    #panel, #tabi { width: 100%; border-left: none; border-top: 1px solid var(--line); overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="mapWrap"><svg id="map" role="img" aria-label="箱根から江戸までの東海道の道中図。作った町の区間が朱色で示されている"></svg><div id="tip" hidden></div></div>
+  <aside id="panel">
+    <h1>東海道道中図</h1>
+    <p class="lead">箱根から江戸までの東海道（約101km）。行列がたどるのは小田原から江戸まで（約85km）で、箱根は、関所の番を勤めた足軽が小田原へ下る道です。朱色と藍色の所が歩けます。地図の町か、下の一覧から選んでください。</p>
+    <div id="list"></div>
+    <h2>この図について</h2>
+    <p class="note">点線の所は、町の中を歩いて見附の外へ出ると、この図の上を早送りで通って、次の町へ着きます。</p>
+    <p class="note">道筋・宿場の位置：『近世街道』『江戸宿場データセット』（<a href="https://codh.rois.ac.jp/historical-gis/edo-post/" target="_blank">ROIS-DS人文学オープンデータ共同利用センター</a>）CC BY 4.0 を加工。日本橋までの里程は『東海道宿村大概帳』。</p>
+    <p class="note">海岸線は、この図のために手で引いた大まかな線です（今の地図をもとに、神奈川・品川・大森は町の場面で引いた江戸のころの海岸線に、生麦〜羽田は明治の迅速測図の海岸線に合わせた）。山の絵は飾りで、位置と大きさは大まかです。</p>
+    <p class="note"><a href="shutten.html">出典と利用条件</a></p>
+  </aside>
+  <aside id="tabi" hidden>
+    <h1>道中</h1>
+    <div class="route"></div>
+    <p class="dist"></p>
+    <div class="clock"></div>
+    <div class="now"><b></b><span></span></div>
+    <canvas aria-label="道中の高さの移り変わり"></canvas>
+    <button class="go">とばす（Enter）</button><button class="speed">速さ ×1</button><button class="stop">やめて道中図へ</button>
+    <h2>道中記</h2>
+    <ol class="log"></ol>
+    <p class="note">時刻は、行列の歩みを1時間に約1里（約4km）として進めている（推定。休みは数えていない）。見どころの位置は今の碑・史跡と作った場面から（一部はおよその見当）で、説明は通説（data/route/midokoro.js）。</p>
+  </aside>
+</div>
+
+<script src="../data/route/bundle.js"></script>
+<script src="../data/scenes/index.js"></script>
+<script src="../data/route/midokoro.js"></script>
+<script src="assets/icons.js"></script>
+<script>window.EDO3D = { Season: { current: "haru" } }; // 時刻の呼び名（3d/timeofday.js）だけ使う。季節は早送りのときに入れる</script>
+<script>if (window.matchMedia("(pointer: coarse)").matches) document.querySelector("#tabi .go").textContent = "とばす"; /* 指の画面では、キーの名を出さない */</script>
+<script src="3d/timeofday.js"></script>
+<script>
+const RT = window.ROUTE_DATA.route, SCENES = window.SCENE_INDEX, RI = RT.meta.ri_m;
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+
+// ---------- 図の範囲と座標（経度・緯度 → 図の上の 100m 単位） ----------
+const W0 = 138.99, E0 = 139.865, S0 = 35.13, /* 箱根の札まで入るように、南へ少し広く（7.5-03） */ N0 = 35.73, CL = Math.cos(35.45 * Math.PI / 180);
+const X = (lng) => (lng - W0) * CL * 1113.2, Y = (lat) => (N0 - lat) * 1109.5;
+const VW = X(E0), VH = (N0 - S0) * 1109.5;
+const svg = $("map"); svg.setAttribute("viewBox", `0 0 ${VW.toFixed(0)} ${VH.toFixed(0)}`); $("mapWrap").style.setProperty("--ar", (VW / VH).toFixed(3));
+const pts = (a) => a.map(([lng, lat]) => X(lng).toFixed(1) + "," + Y(lat).toFixed(1)).join(" ");
+
+// ---------- 海（大まかな海岸線。西の相模の海 → 三浦 → 江戸の海。図の外の点で閉じる） ----------
+// 道筋・上屋敷が海に入らないことは、道具で確かめた（海岸線を直したら確かめ直す）
+// 生麦〜鶴見川の河口〜大師河原〜羽田〜大森（2026-11-30。WBS 4.4-06）：前は今の地図からの粗い点（生麦で道から 400〜700m 沖）。明治の迅速測図（鉄道のほかは江戸後期とほぼ同じ。羽田・森ヶ崎の新田は文化・文政のころの開発）の陸の縁と、大森の場面の海岸線（sea.coast_offset）に合わせた。生麦は道から海の側へ 70m
+const SEA = [[139.13,35.1],[139.13,35.17],[139.14,35.2],[139.148,35.234],[139.158,35.243],[139.172,35.251],[139.185,35.258],[139.205,35.268],[139.23,35.281],[139.255,35.291],[139.28,35.298],[139.3,35.302],[139.318,35.305],[139.34,35.309],[139.37,35.314],[139.4,35.316],[139.44,35.315],[139.47,35.31],[139.478,35.302],[139.49,35.306],[139.52,35.305],[139.55,35.307],[139.57,35.298],[139.583,35.28],[139.59,35.25],[139.6,35.22],[139.61,35.19],[139.62,35.15],[139.68,35.13],[139.72,35.17],[139.745,35.255],[139.7,35.28],[139.67,35.3],[139.645,35.33],[139.635,35.37],[139.632,35.4],[139.66,35.42],[139.645,35.435],[139.63,35.45],[139.618,35.462],[139.61426,35.46703],[139.61714,35.46905],[139.62012,35.46948],[139.624,35.47004],[139.6279,35.47025],[139.63219,35.47106],[139.63414,35.47261],[139.63666,35.4755],[139.63909,35.47851],[139.64194,35.48105],[139.64592,35.48332],[139.64792,35.48437],[139.65225,35.48498],[139.65647,35.4864],[139.66007,35.48853],[139.66336,35.49075],[139.66745,35.4921],[139.67163,35.49359],[139.67348,35.49457],[139.6793,35.4954],[139.6887,35.4951],[139.6964,35.4986],[139.705,35.5038],[139.7119,35.5087],[139.7187,35.514],[139.7273,35.5178],[139.7376,35.5188],[139.7479,35.522],[139.7548,35.5269],[139.7582,35.5325],[139.7726,35.5408],[139.7739,35.5464],[139.7717,35.5512],[139.764,35.5512],[139.7631,35.5547],[139.7546,35.5554],[139.7529,35.5603],[139.7529,35.5645],[139.7486,35.5687],[139.7443,35.5715],[139.7387,35.5732],[139.73502,35.57356],[139.7357,35.57475],[139.73587,35.57538],[139.7374,35.58045],[139.73723,35.58136],[139.73706,35.5823],[139.73835,35.59417],[139.74008,35.59664],[139.74183,35.59889],[139.74282,35.60089],[139.7428,35.601],[139.7448,35.6089],[139.7454,35.6159],[139.7462,35.6194],[139.7432,35.6224],[139.7395,35.6248],[139.7388,35.632],[139.7405,35.6365],[139.745,35.641],[139.75,35.6465],[139.759,35.652],[139.766,35.658],[139.775,35.664],[139.783,35.671],[139.795,35.669],[139.81,35.664],[139.83,35.66],[139.87,35.655],[139.87,35.1]];
+// 房総（上総）の先。海の上に陸として重ねる
+const BOSO = [[139.87,35.42],[139.84,35.37],[139.81,35.335],[139.79,35.32],[139.772,35.313],[139.79,35.30],[139.82,35.27],[139.83,35.20],[139.87,35.10]];
+
+const defs = el("defs", {}, svg);
+// 青海波（せいがいは）に似た波の模様
+const pat = el("pattern", { id: "wave", width: 24, height: 12, patternUnits: "userSpaceOnUse" }, defs);
+el("rect", { width: 24, height: 12, fill: "var(--sea)" }, pat);
+for (const [cx, cy] of [[0, 12], [12, 6], [24, 12], [12, 18], [0, 0], [24, 0]]) for (const r of [11, 7, 3]) el("circle", { cx, cy, r, fill: "none", stroke: "var(--sea-line)", "stroke-width": 0.7, opacity: 0.55 }, pat);
+const grad = el("linearGradient", { id: "mt", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+el("stop", { offset: "0", "stop-color": "#6f8f86" }, grad); el("stop", { offset: "1", "stop-color": "var(--land)", "stop-opacity": "0" }, grad);
+const gradF = el("linearGradient", { id: "fuji", x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+el("stop", { offset: "0", "stop-color": "#4f6f8f" }, gradF); el("stop", { offset: "1", "stop-color": "var(--land)", "stop-opacity": "0" }, gradF);
+
+const gBack = el("g", {}, svg), gRiver = el("g", {}, svg), gSea = el("g", {}, svg), gRoute = el("g", {}, svg), gSeg = el("g", {}, svg), gMark = el("g", {}, svg), gLabel = el("g", {}, svg);
+
+// ---------- 山（飾り） ----------
+const mountain = (lng, lat, w, h, name, fuji) => {
+  const x = X(lng), y = Y(lat), g = el("g", {}, gBack);
+  el("path", { d: `M${x - w},${y} Q${x - w * 0.45},${y - h * 0.55} ${x - w * 0.12},${y - h} L${x + w * 0.12},${y - h} Q${x + w * 0.45},${y - h * 0.55} ${x + w},${y} Z`, fill: fuji ? "url(#fuji)" : "url(#mt)", opacity: 0.8 }, g);
+  if (fuji) el("path", { d: `M${x - w * 0.12},${y - h} L${x + w * 0.12},${y - h} L${x + w * 0.3},${y - h * 0.72} L${x + w * 0.1},${y - h * 0.78} L${x - w * 0.05},${y - h * 0.7} L${x - w * 0.3},${y - h * 0.74} Z`, fill: "#fbf8f0" }, g);
+  if (name) { const t = el("text", { x, y: y + 13, "text-anchor": "middle", "font-size": 12, fill: "var(--sub)" }, g); t.textContent = name; t.style.fill = "var(--sub)"; }
+};
+mountain(139.17, 35.62, 70, 62, "富士", true);
+for (const [lng, lat, w, h] of [[139.13, 35.49, 30, 26], [139.19, 35.50, 36, 32], [139.27, 35.50, 26, 22]]) mountain(lng, lat, w, h);
+{ const t = el("text", { x: X(139.20), y: Y(35.50) + 13, "text-anchor": "middle", "font-size": 12 }, gBack); t.textContent = "丹沢"; t.style.fill = "var(--sub)"; }
+mountain(139.2436, 35.4408, 30, 30, "大山");
+// 箱根の山（9.3-06）：前は湯本の上に「箱根」の飾りを 1 つ置いていた。位置は今の山頂のあたり、形・大きさは飾り
+mountain(139.025, 35.228, 15, 14, ""); // 駒ヶ岳（名は湖にかかるので出さない）
+mountain(139.043, 35.208, 9, 7, ""); // 二子山（名は道筋にかかるので出さない）
+mountain(139.08, 35.256, 15, 11, "明星ヶ岳");
+mountain(139.325, 35.322, 9, 9, "");
+
+// ---------- 道筋（小田原より西の 3km も） ----------
+// route.json の line_west（箱根峠の手前、西へ 18km まで）を全部描く（9.3-06。2026-12-17）。line_west の k 番めは km −(k+1)×step
+// 前は 3km だけ描いていたが、KM0 を line_west 全部の長さで数えていたので、2026-12-15 に line_west を 18km へ延ばしてから、図の上の場面の線・早送りが 15km ずれていた（9.3-06 で見つけて直した）
+const NW = RT.line_west.length;
+const LINE = [...RT.line_west.slice(0, NW).reverse(), ...RT.line]; // 西の端から日本橋へ
+const KM0 = -NW * RT.meta.step_m; // LINE[0] の km（m）
+const at = (m) => LINE[Math.max(0, Math.min(LINE.length - 1, Math.round((m - KM0) / RT.meta.step_m)))];
+const slice = (m0, m1) => { const a = Math.round((m0 - KM0) / RT.meta.step_m), b = Math.round((m1 - KM0) / RT.meta.step_m), out = [];
+  for (let i = Math.max(0, a); i <= Math.min(LINE.length - 1, b); i += (i + 3 < b ? 3 : 1)) out.push(LINE[i]); return out; };
+// 進む向き（江戸へ）の左＝陸の側（海はいつも右）。m の所の左向きの単位ベクトル（図の上）
+const leftAt = (m) => { const p = at(m - 200), q = at(m + 200), dx = X(q[0]) - X(p[0]), dy = Y(q[1]) - Y(p[1]), L = Math.hypot(dx, dy) || 1; return [dy / L, -dx / L]; };
+
+// 大きな川（徒歩渡し・渡し舟）。川の流れの線は持っていないので、上流 → 渡る所 → 河口を手で引いた大まかな線（河口の先は海の下に隠れる）
+const RIVERS = { "酒匂川": [[139.150, 35.345], [139.162, 35.30], [139.175, 35.275], [139.1803, 35.263], [139.186, 35.25]],
+  "馬入川（相模川）": [[139.378, 35.45], [139.372, 35.40], [139.368, 35.36], [139.3673, 35.3318], [139.374, 35.305]],
+  "六郷川（多摩川）": [[139.60, 35.625], [139.65, 35.585], [139.685, 35.555], [139.7095, 35.5366], [139.735, 35.533], [139.775, 35.537]] };
+for (const r of RT.rivers.filter((v) => v.cross !== "橋")) {
+  const a = RIVERS[r.name]; if (!a) continue;
+  el("path", { d: "M" + a.map(([lng, lat]) => X(lng).toFixed(1) + "," + Y(lat).toFixed(1)).join("L"), fill: "none", stroke: "var(--water)", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: 0.75 }, gRiver);
+  const right = r.name === "酒匂川", p = right ? [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2] : a[1], t = el("text", { x: X(p[0]) + (right ? 7 : -7), y: Y(p[1]), "font-size": 11, "text-anchor": right ? "start" : "end" }, gRiver); t.textContent = r.name.replace(/（.*/, "") + "（" + r.cross + "）"; t.style.fill = "var(--water)";
+}
+
+el("polygon", { points: pts(SEA), fill: "url(#wave)", stroke: "var(--sea-line)", "stroke-width": 1.2 }, gSea);
+el("polygon", { points: pts(BOSO), fill: "var(--land)", stroke: "var(--sea-line)", "stroke-width": 1.2 }, gSea);
+// 芦ノ湖（9.3-06）：南の元箱根〜箱根宿の岸は、箱根宿の場面の湖（標高データに値のない所＝今の湖岸）を 40m で間引いた線。北は手で引いた大まかな形（創作）
+const ASHI = [[139.0215,35.207],[139.0227,35.2033],[139.0261,35.2029],[139.0286,35.2042],[139.0303,35.2032],[139.0306,35.2027],[139.0304,35.201],[139.0291,35.1993],[139.0284,35.1963],[139.0275,35.1985],[139.0266,35.1991],[139.0252,35.1979],[139.0249,35.1968],[139.0233,35.1958],[139.0235,35.195],[139.0249,35.195],[139.0258,35.1941],[139.0259,35.193],[139.0249,35.1929],[139.0242,35.191],[139.0225,35.19],[139.0214,35.1902],[139.0212,35.1918],[139.0196,35.1933],[139.0173,35.1931],[139.0155,35.1935],[139.013,35.198],[139.010,35.205],[139.006,35.215],[139.003,35.225],[138.999,35.235],[138.998,35.245],[139.0005,35.253],[139.004,35.2555],[139.007,35.252],[139.010,35.245],[139.013,35.236],[139.0145,35.228],[139.0165,35.222],[139.0195,35.215]];
+el("polygon", { points: pts(ASHI), fill: "url(#wave)", stroke: "var(--sea-line)", "stroke-width": 1 }, gSea);
+{ const t = el("text", { x: X(139.006), y: Y(35.236), "text-anchor": "middle", "font-size": 11, class: "vt" }, gSea); t.textContent = "芦ノ湖"; t.style.fill = "#3f5f6a"; }
+for (const [lng, lat, name, size] of [[139.33, 35.24, "相 模 の 海", 18], [139.715, 35.40, "江 戸 の 海", 16], [139.635, 35.25, "三浦", 13], [139.82, 35.35, "上総", 13]]) {
+  const t = el("text", { x: X(lng), y: Y(lat), "text-anchor": "middle", "font-size": size, opacity: 0.75 }, gSea); t.textContent = name; t.style.fill = name.length > 2 ? "#3f5f6a" : "var(--sub)"; }
+
+const routeD = (a) => "M" + a.map(([lng, lat]) => X(lng).toFixed(1) + "," + Y(lat).toFixed(1)).join("L");
+el("path", { d: routeD(slice(KM0, RT.meta.total_m)), fill: "none", stroke: "var(--kaido)", "stroke-width": 2.2, "stroke-dasharray": "5 3", "stroke-linecap": "round" }, gRoute);
+{ const p = LINE[0], t = el("text", { x: X(p[0]) - 4, y: Y(p[1]) + 44, /* 箱根の札の下（9.3-06） */ "font-size": 11, "text-anchor": "start" }, gRoute); t.textContent = "← 三島・京へ"; t.style.fill = "var(--sub)"; }
+// 一里塚（小さな点）
+for (const v of RT.ichirizuka.filter((v) => v.dist_m >= KM0)) el("circle", { cx: X(v.lng), cy: Y(v.lat), r: 2, fill: "var(--ink)", opacity: 0.6 }, gRoute);
+
+// ---------- 場面（宿場は見附の間、道中の場面と江戸の町は場面の区間） ----------
+const kmRange = (s) => (s.gates || s.km).map((k) => k * 1000);
+const segs = new Map(); // 場面の key → 図の上の線
+const segLine = (s) => s.kind === "江戸の町"
+  ? null // 江戸の町は道筋（日本橋まで）の外。日本橋の印で示す
+  : slice(...kmRange(s));
+SCENES.forEach((s, i) => {
+  const line = segLine(s), g = el("g", { class: "seg" }, gSeg); segs.set(s.key, g); g.dataset.i = i;
+  if (line) {
+    const col = s.kind === "道中" ? "var(--dochu)" : s.kind === "江戸" ? "var(--ink)" : "var(--accent)"; // 江戸：日本橋の南〜芝の町（切絵図の場面。4.6-02）
+    el("path", { d: routeD(line), fill: "none", stroke: "#fffaf0", "stroke-width": 11, "stroke-linecap": "round" }, g);
+    el("path", { d: routeD(line), fill: "none", stroke: col, "stroke-width": 7, "stroke-linecap": "round", class: "body" }, g);
+    el("path", { d: routeD(line), class: "hit", "stroke-width": 26 }, g);
+  }
+});
+
+// ---------- 宿場の印と名前（陸の側に、縦書きの札） ----------
+const sceneOfStation = (st) => SCENES.findIndex((s) => s.kind === "宿場" && st.dist_m / 1000 >= s.km[0] && st.dist_m / 1000 <= s.km[1]);
+const label = (x, y, text, opts = {}) => { // 浮世絵の題の札のような縦長の枠に、縦書きで名前
+  const g = el("g", { class: opts.cls || "" }, gLabel), fs = opts.size || 15, h = fs * text.length + 10, w = fs + 9;
+  el("rect", { x: x - w / 2, y: y - h / 2, width: w, height: h, fill: opts.fill || "#fffaf0", stroke: opts.stroke || "var(--ink)", "stroke-width": 1 }, g);
+  const t = el("text", { x, y: y - h / 2 + 5, "font-size": fs, class: "vt" }, g); t.textContent = text; if (opts.color) t.style.fill = opts.color;
+  return g; };
+const LABEL_AT = { "箱根": [30, 8], "藤沢": [0, 52], "保土ヶ谷": [-60, -8], "神奈川": [-18, -58], "日本橋": [-42, 8] };
+const stationEls = [];
+[...(RT.stations_west || []), ...RT.stations].forEach((st) => { // 箱根宿（stations_west。9.3-06）も
+  const si = sceneOfStation(st), isEdo = st.name === "日本橋", [lx, ly] = leftAt(Math.min(st.dist_m, RT.meta.total_m - 250));
+  const x = X(st.lng), y = Y(st.lat), off = 34 + (st.name.length - 2) * 8, man = LABEL_AT[st.name];
+  const lp = man ? [x + man[0], y + man[1]] : [x + lx * off, y + ly * off];
+  const g = el("g", { class: "st" }, gMark);
+  el("circle", { cx: x, cy: y, r: isEdo ? 6 : 5, fill: "#fffaf0", stroke: isEdo ? "var(--ink)" : "var(--accent)", "stroke-width": 2.2 }, g);
+  const lab = label(lp[0], lp[1], st.name, { cls: "st", fill: "#fffaf0" });
+  { // 印から札の縁までの細い線
+    const dx = lp[0] - x, dy = lp[1] - y, L = Math.hypot(dx, dy), hw = 12, hh = (15 * st.name.length + 10) / 2, k = Math.min(hw / Math.abs(dx || 1e-6), hh / Math.abs(dy || 1e-6));
+    if (L * (1 - k) > 4) el("line", { x1: x + (dx / L) * 7, y1: y + (dy / L) * 7, x2: lp[0] - dx * k, y2: lp[1] - dy * k, stroke: "var(--ink)", "stroke-width": 0.8 }, gLabel); }
+  const idx = isEdo ? SCENES.findIndex((s) => s.kind === "江戸の町") : si;
+  for (const e of [g, lab]) { e.dataset.i = idx; stationEls.push(e); }
+});
+// 到着地（上屋敷）。まだ作っていない
+{ const y = RT.yashiki, x = X(y.lng), yy = Y(y.lat);
+  el("rect", { x: x - 4, y: yy - 4, width: 8, height: 8, fill: "#fffaf0", stroke: "var(--ink)", "stroke-width": 1.5, transform: `rotate(45 ${x} ${yy})` }, gMark);
+  const t = el("text", { x: x + 9, y: yy + 4, "font-size": 11 }, gMark); t.textContent = "上屋敷（到着地）"; t.style.fill = "var(--sub)"; }
+// 江戸の町（日本橋の北）
+{ const p = at(RT.meta.total_m), x = X(p[0]), y = Y(p[1]); const t = el("text", { x: x + 10, y: y - 10, "font-size": 20, class: "" }, gLabel); t.textContent = "江戸"; t.style.fontFamily = '"Yuji Syuku", "Yu Mincho", serif'; }
+
+// 題の札（左上）と方位・縮尺
+{ const g = el("g", {}, gLabel), x = 36, y = 28;
+  el("rect", { x, y, width: 46, height: 230, fill: "#fffaf0", stroke: "var(--ink)", "stroke-width": 1.2 }, g);
+  el("rect", { x: x + 3, y: y + 3, width: 40, height: 224, fill: "none", stroke: "var(--accent)", "stroke-width": 0.8 }, g);
+  const t = el("text", { x: x + 23, y: y + 14, "font-size": 24, class: "vt" }, g); t.textContent = "東海道道中図"; t.style.fontFamily = '"Yuji Syuku", "Yu Mincho", serif';
+  const t2 = el("text", { x: x + 72, y: y + 6, "font-size": 12, class: "vt" }, g); t2.textContent = "箱根より江戸まで"; t2.style.fill = "var(--sub)"; }
+{ const g = el("g", {}, gLabel), x = VW - 40, y = VH - 90;
+  el("path", { d: `M${x},${y - 18} L${x + 7},${y + 6} L${x},${y + 1} L${x - 7},${y + 6} Z`, fill: "var(--ink)" }, g);
+  const t = el("text", { x, y: y + 22, "text-anchor": "middle", "font-size": 13 }, g); t.textContent = "北"; }
+{ const g = el("g", {}, gLabel), x = VW - 200, y = VH - 26, L = RI / 100; // 1里（約3.9km）
+  el("path", { d: `M${x},${y - 5}V${y}H${x + L}V${y - 5}`, fill: "none", stroke: "var(--ink)", "stroke-width": 1.4 }, g);
+  const t = el("text", { x: x + L / 2, y: y - 8, "text-anchor": "middle", "font-size": 12 }, g); t.textContent = "一里（約3.9km）"; }
+
+// ---------- 右の一覧 ----------
+const kmText = (k) => (k < 0 ? "小田原へ " : "小田原から ") + Math.abs(k).toFixed(1) + " km"; // 「−16.7 km」では分かりにくいので（7.5-03）
+const kmHan = (a, b) => (a < 0 && b > 0 ? "行列の出立の所" : (b <= 0 ? "小田原へ " : "小田原から ") + Math.abs(a).toFixed(1) + "〜" + Math.abs(b).toFixed(1) + " km");
+const riText = (m) => { const cho = Math.round((m / RI) * 36), r = Math.floor(cho / 36), c = cho % 36; return (r ? r + "里" : "") + (c ? c + "町" : r ? "" : "0町"); };
+const stationIn = (s) => [...(RT.stations_west || []), ...RT.stations].find((st) => s.kind === "宿場" && st.dist_m / 1000 >= s.km[0] && st.dist_m / 1000 <= s.km[1]);
+const urlOf = (s, view) => "view3d.html" + (s.key ? "?scene=" + s.key : "") + (view ? "#" + view : "");
+const hashKey = (s) => s.key || "edo";
+let html = "";
+SCENES.forEach((s, i) => {
+  const st = stationIn(s), kind = s.kind === "宿場" ? "" : s.kind === "道中" ? "dochu" : "edo";
+  const r = kmRange(s), len = ((r[1] - r[0]) / 1000).toFixed(1);
+  const where = s.kind === "江戸の町" ? "日本橋から北へ" : kmHan(r[0] / 1000, r[1] / 1000);
+  const meta = [s.gates ? `見附の間 約${len}km（場面は前後を少し広くとっている）` : `区間 約${((s.km[1] - s.km[0])).toFixed(1)}km`,
+    st ? `日本橋まで ${riText(st.ri_from_edo * RI)}（宿村大概帳）` : "", s.mb ? `読み込み 約${s.mb}MB` : ""].filter(Boolean).join("／");
+  const views = s.views.filter((v) => v.key !== "walk").map((v) => `<a href="${urlOf(s, v.key)}">${v.label}</a>`).join("");
+  html += `<div class="scene" data-i="${i}" id="s-${hashKey(s)}"><div class="row"><span class="kind ${kind}">${s.kind}</span><b>${s.title}</b><span class="km">${s.kind === "江戸の町" ? "日本橋" : r[0] < 0 && r[1] > 0 ? "出立の所" : kmText(r[0] / 1000)}</span></div>
+    <div class="more"><p>${s.lead.replace(/^[^―]*―\s*/, "")}</p><p class="meta">${where}／${meta}</p>
+    <a class="btn go" href="${urlOf(s, "walk")}">歩いて入る</a><a class="btn" href="${urlOf(s, "overview")}">俯瞰で見る</a>
+    <div class="views">視点から入る：${views}</div></div></div>`;
+  const n = SCENES[i + 1];
+  if (n) { const a = s.exits?.edo?.km ?? s.km[1], b = n.exits?.kamigata?.km ?? n.km[0]; // 出口から出口まで（町の中の案内 3d/travel.js と同じ数え方）
+    html += b - a <= 0.3 ? `<div class="gap cont">そのまま続く</div>` : `<div class="gap">道中 約${(b - a).toFixed(1)}km（早送りで通る）</div>`; }
+});
+$("list").innerHTML = html;
+
+// ---------- 選ぶ・なぞる ----------
+const cards = [...document.querySelectorAll(".scene")];
+const tip = $("tip");
+let sel = -1;
+function select(i, scroll = true) {
+  sel = i; cards.forEach((c, k) => c.classList.toggle("sel", k === i));
+  segs.forEach((g, key) => { const k = SCENES.findIndex((s) => s.key === key); const b = g.querySelector(".body"); if (b) b.setAttribute("stroke-width", k === i ? 11 : 7); });
+  if (i >= 0) { history.replaceState(null, "", "#" + hashKey(SCENES[i])); if (scroll) cards[i].scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+}
+function hot(i, on, ev) {
+  cards.forEach((c, k) => c.classList.toggle("hot", on && k === i));
+  if (on && ev && i >= 0) { const s = SCENES[i], b = $("mapWrap").getBoundingClientRect(); tip.innerHTML = `<b>${s.title}</b>（${s.kind}）<br>押すと説明と入口が出ます`; tip.hidden = false;
+    tip.style.left = Math.min(b.width - tip.offsetWidth - 6, ev.clientX - b.left + 14) + "px"; tip.style.top = (ev.clientY - b.top + 14) + "px"; }
+  else tip.hidden = true;
+}
+for (const g of [...segs.values(), ...stationEls]) {
+  const i = +g.dataset.i; if (!(i >= 0)) continue;
+  g.addEventListener("mousemove", (e) => hot(i, true, e)); g.addEventListener("mouseleave", () => hot(i, false));
+  g.addEventListener("click", () => select(i));
+}
+cards.forEach((c, i) => { c.addEventListener("click", (e) => { if (!e.target.closest("a")) select(i, false); });
+  c.addEventListener("mouseenter", () => { const g = segs.get(SCENES[i].key)?.querySelector(".body"); if (g && i !== sel) g.setAttribute("stroke-width", 10); });
+  c.addEventListener("mouseleave", () => { const g = segs.get(SCENES[i].key)?.querySelector(".body"); if (g && i !== sel) g.setAttribute("stroke-width", 7); }); });
+// #oiso-shuku のように、町の名を付けて開くとその町を選んだ状態にする（3D の画面の「道中図へ」から戻ったとき）
+if (!location.hash.startsWith("#tabi=")) { const h = decodeURIComponent(location.hash.slice(1)); const i = SCENES.findIndex((s) => hashKey(s) === h); select(i >= 0 ? i : 0); }
+
+// ---------- 道中の早送り（4.5-02 の3段目。設計は design/dochu.md） ----------
+// 町の出口（3d/travel.js）から dochu.html#tabi=出た場面,入る場面,入る側,時刻,季節,見た目 で開く。
+// 行列の印が道筋を進み、一里塚・川・見どころ（data/route/midokoro.js）を通るたびに知らせる。着いたら次の場面へ入る
+(function tabiMode() {
+  const m = location.hash.match(/^#tabi=(.*)$/); if (!m) return;
+  const [from, to, side, t0s, season, style] = decodeURIComponent(m[1]).split(",");
+  const F = SCENES.find((v) => hashKey(v) === from), T = SCENES.find((v) => hashKey(v) === to);
+  if (!F || !T || !["kamigata", "edo"].includes(side)) return;
+  window.EDO3D.Season.current = season || "haru";
+  const TOD = window.EDO3D.TimeOfDay, t0 = isFinite(+t0s) ? +t0s : 10;
+  // 江戸へ向かう（次へ）：出た場面の江戸の出口 → 入る場面の上方の出口。京へ向かう（前へ）はその逆
+  const d0 = (side === "kamigata" ? F.exits.edo.km : F.exits.kamigata.km) * 1000, d1 = (side === "kamigata" ? T.exits.kamigata.km : T.exits.edo.km) * 1000;
+  const dir = Math.sign(d1 - d0) || 1, len = Math.abs(d1 - d0), lo = Math.min(d0, d1), hi = Math.max(d0, d1);
+  const hours = len / 1000 / 4; // 1時間に約1里（4km）
+  $("panel").hidden = true; $("tabi").hidden = false;
+  const TB = $("tabi"), q = (c) => TB.querySelector(c);
+  q(".route").textContent = `${F.title} → ${T.title}`;
+  const hm = (h) => { const mm = Math.max(10, Math.round((h * 60) / 10) * 10); return mm >= 60 ? `約${Math.floor(mm / 60)}時間${mm % 60 ? (mm % 60) + "分" : ""}` : `約${mm}分`; }; // 10分きざみ
+  q(".dist").textContent = `道のり 約${(len / 1000).toFixed(1)}km（${riText(len)}）／足軽の足で${hm(hours)}。${dir > 0 ? "江戸へ向かう" : "京の方へ戻る"}`;
+  document.title = "道中 " + F.title + "→" + T.title;
+
+  // 通る物（一里塚・川・見どころ）。big＝止まって知らせる物
+  const ev = [];
+  // 一里塚の説明：両側か片側か・塚の木（route.json の only_side・tree。江戸へ向かって 左／右。書いていない木は榎）。gone＝江戸後期にはもうなかった塚
+  const zukaText = (v) => {
+    if (v.gone) return `日本橋まで${v.ri}里。ここにあった一里塚は、このころにはもうない`;
+    const t = (s) => (v.tree?.[s] || "榎"), side = (s) => (dir > 0 ? s : s === "左" ? "右" : "左"); // 行列の進む向きでの左右
+    const ki = (s) => (t(s) === "なし" ? "木がない" : `${t(s)}が植わる`);
+    if (v.only_side) return `日本橋まで${v.ri}里。塚は道の${side(v.only_side)}側の1つだけで、${ki(v.only_side)}`;
+    return t("左") === t("右") ? `日本橋まで${v.ri}里。道の両側の塚に${t("左") === "なし" ? "木がない" : t("左") + "が植わる"}` : `日本橋まで${v.ri}里。道の両側に塚があり、左の塚には${ki(side("左"))}、右の塚には${ki(side("右"))}`;
+  };
+  for (const v of RT.ichirizuka) ev.push({ d: v.dist_m, big: !v.gone, k: "一里塚", name: `${v.ri}里の一里塚${v.gone ? "の跡" : ""}（${v.name}）`, text: zukaText(v) });
+  const CROSS = { "徒歩渡し": "橋も舟もない川。川越し人足の肩や輦台に乗って渡る", "渡し舟": "橋のない川。人も馬も渡し舟に乗せて向こう岸へ渡る" };
+  for (const r of RT.rivers) ev.push({ d: r.dist_m, big: r.cross !== "橋", k: "川", name: r.cross === "橋" ? `${r.name}を橋で渡る` : `${r.name}を${r.cross}で渡る`, text: CROSS[r.cross] || "" });
+  for (const v of window.MIDOKORO || []) ev.push({ d: v.km * 1000, big: true, k: v.kind, name: v.name, text: v.text });
+  const events = ev.filter((e) => e.d > lo + 30 && e.d < hi - 30).sort((a, b) => (a.d - b.d) * dir);
+
+  // 図を道中のあたりへ寄せる（寄せすぎると文字が大きくなりすぎるので 1.8 倍まで）
+  const seg = slice(lo, hi), xs = seg.map((p) => X(p[0])), ys = seg.map((p) => Y(p[1]));
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const vw = Math.max(Math.max(...xs) - Math.min(...xs) + 120, VW / 1.8), vh = Math.max(Math.max(...ys) - Math.min(...ys) + 120, VH / 1.8), kz = vw / VW;
+  const vx = Math.max(0, Math.min(VW - vw, cx - vw / 2)), vy = Math.max(0, Math.min(VH - vh, cy - vh / 2)); // 図の範囲の外は見せない
+  svg.setAttribute("viewBox", `${vx.toFixed(0)} ${vy.toFixed(0)} ${vw.toFixed(0)} ${vh.toFixed(0)}`);
+  const gT = el("g", {}, svg);
+  const track = el("path", { fill: "none", stroke: "var(--accent)", "stroke-width": 4, "stroke-linecap": "round", opacity: 0.85 }, gT);
+  const mk = el("g", {}, gT);
+  el("circle", { r: 13, fill: "var(--accent)", opacity: 0.18 }, mk);
+  el("circle", { r: 6.5, fill: "var(--accent)", stroke: "#fffaf0", "stroke-width": 2 }, mk);
+  // 行列の印：足軽のアイコン（images 台帳 P002。src/assets/icons.js）。足もとを道筋の点に置き、進む向き（画面の左右）に合わせて左右を返す。アイコンがなければ前の旗
+  const ICON = window.EDO_ICONS?.P002, mkFace = el("g", {}, mk);
+  if (ICON) { const h = 46, w = (h * ICON.w) / ICON.h; el("image", { href: ICON.uri, x: -w / 2, y: -h + 4, width: w, height: h }, mkFace); }
+  else el("path", { d: "M0,-6 V-24 L12,-19 L0,-14", fill: "#fffaf0", stroke: "var(--ink)", "stroke-width": 1.2 }, mkFace); // 行列の旗
+  const evDots = el("g", {}, gT);
+  for (const e of events.filter((v) => v.big)) { const p = at(e.d); el("circle", { cx: X(p[0]), cy: Y(p[1]), r: 3.2, fill: "#fffaf0", stroke: "var(--accent)", "stroke-width": 1.4 }, evDots); }
+
+  // 高さの図（道中の部分。進む向きに左から右へ）
+  const cv = q("canvas"), ctx = cv.getContext("2d");
+  const prof = []; for (let i = 0; i <= 200; i++) { const d = d0 + (d1 - d0) * (i / 200); prof.push(at(d)[2]); }
+  const eMax = Math.max(20, Math.ceil(Math.max(...prof) / 10) * 10);
+  function drawProf(p) {
+    const dpr = window.devicePixelRatio || 1, b = cv.getBoundingClientRect(), W = b.width, H = b.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const x = (f) => 30 + (W - 38) * f, y = (e) => H - 14 - (H - 26) * (e / eMax);
+    ctx.font = '10px "Yu Gothic UI", sans-serif'; ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--sub"); ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    ctx.fillText(eMax + "m", 26, y(eMax)); ctx.fillText("0m", 26, y(0));
+    ctx.beginPath(); prof.forEach((e, i) => { const X1 = x(i / 200), Y1 = y(e); i ? ctx.lineTo(X1, Y1) : ctx.moveTo(X1, Y1); });
+    ctx.lineTo(x(1), y(0)); ctx.lineTo(x(0), y(0)); ctx.closePath(); ctx.fillStyle = "rgba(139,106,72,.15)"; ctx.fill();
+    ctx.beginPath(); prof.forEach((e, i) => { const X1 = x(i / 200), Y1 = y(e); i ? ctx.lineTo(X1, Y1) : ctx.moveTo(X1, Y1); }); ctx.strokeStyle = "#8b6a48"; ctx.lineWidth = 1.5; ctx.stroke();
+    for (const e of events.filter((v) => v.big)) { const f = Math.abs(e.d - d0) / len; ctx.fillStyle = "#a8322d"; ctx.fillRect(x(f) - 0.5, y(0) - 4, 1.5, 4); }
+    ctx.textAlign = "left"; ctx.fillStyle = "#6b6152"; ctx.fillText(F.title, x(0), H - 5); ctx.textAlign = "right"; ctx.fillText(T.title, x(1), H - 5);
+    const e = prof[Math.round(p * 200)]; ctx.beginPath(); ctx.arc(x(p), y(e), 4.5, 0, 7); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#2b2620"; ctx.stroke();
+  }
+
+  // 進める
+  let p = 0, speed = 1, hold = 0, next = 0, done = false, last = performance.now();
+  const DUR = Math.max(6, Math.min(16, (len / 1000) * 1.1)); // ×1 で、1km あたり 1.1 秒（6〜16秒）
+  const clock = () => { const h = t0 + hours * p; q(".clock").textContent = TOD.label(((h % 24) + 24) % 24); return h; };
+  const say = (b, s) => { q(".now b").textContent = b; q(".now span").textContent = s; };
+  const log = (e) => { const li = document.createElement("li"); if (e.big) li.className = "big"; li.innerHTML = `<span class="k">${TOD.label(((t0 + hours * Math.abs(e.d - d0) / len) % 24 + 24) % 24).replace(/（.*/, "")}</span>${e.name}`; q(".log").prepend(li); }; // 新しい記録を上に（古い記録は下へ押し出される）
+  { const big = events.filter((e) => e.big); // 止まって知らせる所（一里塚・徒歩渡しと渡し舟・見どころ）。橋だけのときは文を出さない（前は「この先、を通る」と出た）
+    say(F.title + "を出る", big.length ? `この先、${big.map((e) => e.name.replace(/（.*/, "")).slice(0, 4).join("・")}${big.length > 4 ? "など" : ""}を通る` : ""); }
+  log({ name: F.title + "を出る", big: true, d: d0 });
+  const urlNext = () => "view3d.html" + (T.key ? "?scene=" + T.key : "") + "#enter=" + side + "," + (style || "ukiyoe") + ",t=" + (((t0 + hours) % 24 + 24) % 24).toFixed(2) + ",s=" + (season || "haru");
+  function arrive() { if (done) return; done = true; p = 1; while (next < events.length) log(events[next++]); render(); clock();
+    say(T.title + "に着いた", "まもなく町に入ります"); log({ name: T.title + "に着く", big: true, d: d1 }); setTimeout(() => { location.href = urlNext(); }, 1600); }
+  function render() { const d = d0 + (d1 - d0) * p, pt = at(d);
+    { const q2 = at(d + (d1 > d0 ? 400 : -400)), dx = X(q2[0]) - X(pt[0]); if (Math.abs(dx) > 0.3) mkFace.setAttribute("transform", dx < 0 ? "scale(-1,1)" : ""); } // 左へ進むときは左右を返す（絵は右向き）
+    mk.setAttribute("transform", `translate(${X(pt[0]).toFixed(1)},${Y(pt[1]).toFixed(1)}) scale(${Math.max(1, kz * 1.1).toFixed(2)})`);
+    track.setAttribute("d", routeD(slice(Math.min(d0, d), Math.max(d0, d)).length > 1 ? slice(Math.min(d0, d), Math.max(d0, d)) : [pt, pt])); drawProf(p); }
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!done) {
+      if (hold > 0) hold -= dt * speed;
+      else { p = Math.min(1, p + (dt * speed) / DUR);
+        while (next < events.length && Math.abs(events[next].d - d0) / len <= p) { const e = events[next++]; log(e); if (e.big) { say(e.name, e.text); hold = 1.3; p = Math.abs(e.d - d0) / len; break; } } }
+      render(); clock();
+      if (p >= 1) arrive();
+    }
+    requestAnimationFrame(tick);
+  }
+  q(".go").addEventListener("click", arrive);
+  q(".speed").addEventListener("click", () => { speed = speed === 1 ? 3 : 1; q(".speed").textContent = "速さ ×" + speed; });
+  q(".stop").addEventListener("click", () => { location.hash = hashKey(T); location.reload(); });
+  window.addEventListener("keydown", (e) => { if (e.key === "Enter") arrive(); });
+  // 確かめの撮影用：#tabi=…,p=0.5 で、その所まで進めて止める（画面なしのブラウザでは時間が飛ぶため）
+  const fix = m[1].match(/,p=([\d.]+)/);
+  if (fix) { p = Math.min(0.999, +fix[1]); while (next < events.length && Math.abs(events[next].d - d0) / len <= p) { const e = events[next++]; log(e); if (e.big) say(e.name, e.text); } done = true; render(); clock(); return; }
+  render(); clock(); requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

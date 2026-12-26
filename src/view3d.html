@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>江戸の町（3D）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap" rel="stylesheet">
+<style>
+  :root { --paper: #f3ecdc; --ink: #2b2620; --sub: #6b6152; --line: #d8ccb2; --accent: #a8322d; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font-family: "Yu Gothic UI", "Hiragino Sans", sans-serif; overflow: hidden; }
+  #view { position: absolute; inset: 0; }
+  #ui { position: absolute; left: 12px; top: 12px; background: rgba(243, 236, 220, 0.92); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; width: 292px; max-height: calc(100% - 46px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; } /* 説明が長い場面（小田原など）で下が切れないよう、画面の高さを超えたら欄の中を巻き取れるようにする（2026-11-22） */
+  h1 { font: 600 16px "Yu Mincho", "Hiragino Mincho ProN", serif; margin: 0 0 2px; letter-spacing: .08em; }
+  .lead { font-size: 12px; line-height: 1.6; color: var(--sub); margin: 0 0 8px; }
+  /* 左上の札をたたむ（panel.js。7.5-03）。たたむと、町の名と「ひらく」だけになる */
+  #ui .uiHead { display: flex; align-items: center; gap: 10px; } #ui .uiHead h1 { flex: 1; margin: 0; }
+  #uiFold { margin: 0; padding: 3px 9px; font-size: 12px; color: var(--sub); }
+  #ui:not(.fold) .uiHead { margin-bottom: 4px; }
+  #ui.fold { width: auto; } #ui.fold #uiBody, #ui.fold #toMap { display: none; }
+  /* 時刻・季節・天気・見た目：名を左にそろえ、ボタンを同じ幅で 1 段に並べる（季節の「冬」だけが次の段に落ちていた。7.5-03） */
+  .row { display: flex; align-items: center; gap: 4px; margin: 0 0 6px; }
+  .row > span { flex: 0 0 44px; font-size: 12px; color: var(--sub); }
+  .row > button { flex: 1 1 auto; margin: 0; padding: 5px 2px; white-space: nowrap; }
+  button { font: inherit; font-size: 13px; padding: 5px 9px; margin: 0 4px 6px 0; border: 1px solid var(--line); background: #fffaf0; border-radius: 4px; cursor: pointer; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  .help { font-size: 12px; color: var(--sub); margin: 4px 0 0; line-height: 1.6; }
+  button.walk { font-weight: 600; }
+  #bigmap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min-content; background: #fffaf0; border: 1px solid var(--line); box-shadow: 0 2px 14px rgba(0,0,0,0.25); padding: 6px; z-index: 20; }
+  #bigmap .head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; min-width: min(400px, 88vw); font-size: 13px; color: var(--sub); margin: 0 0 4px; }
+  #bigmap .head b { color: var(--ink); font: 600 17px "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .06em; } #bigmap .head .close { margin-left: auto; }
+  #bigmap .head b, #bigmap .head .close { white-space: nowrap; } /* 見出しと閉じるが1字ずつ折れないように（8.10-03） */
+  #bigmap .head span { order: 1; flex: 1 0 100%; } /* 説明は次の段に。縦に長い町でも折れないよう、札の幅は 400px より狭くしない（7.5-03） */
+  #bigmap canvas { display: block; margin: 0 auto; cursor: crosshair; }
+  #minimap { position: absolute; right: 12px; top: 12px; width: 200px; height: 200px; border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 1px 6px rgba(0,0,0,0.15); background: #e9dfc8; cursor: pointer; } /* 押すと大きな地図（8.10-03） */
+  #minimap:hover { border: 2px solid var(--accent); right: 11px; top: 11px; }
+  #mapName { position: absolute; right: 12px; top: 202px; width: 200px; text-align: center; pointer-events: none; } /* 町の名は丸い地図の下の縁に（前は地図の中に書いていて、長い名が丸で切れた。7.5-03） */
+  #mapName span { display: inline-block; padding: 1px 8px; font: 600 13px/1.6 "Yu Mincho", "Hiragino Mincho ProN", serif; white-space: nowrap; background: rgba(255, 250, 240, 0.94); border: 1px solid var(--line); border-radius: 3px; }
+  #mapName span:empty { display: none; }
+  #opHelp { font-size: 12px; color: var(--sub); line-height: 1.6; margin: 4px 0 0; padding: 6px 8px; background: #fffaf0; border: 1px solid var(--line); border-radius: 4px; }
+  #opHelp b { color: var(--ink); font-weight: 600; }
+  .helpLink { font-size: 12px; color: var(--sub); margin: 4px 0 0; } .helpLink a { color: var(--sub); } .helpLink a:hover { color: var(--accent); }
+  #lexicon { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, 92vw); height: min(560px, 84vh); background: var(--paper); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 24px rgba(0,0,0,0.25); display: flex; flex-direction: column; z-index: 10; }
+  #lexicon[hidden] { display: none; } /* display:flex が hidden を打ち消すので明示 */
+  #lexicon .head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  #lexicon .head b { font: 600 17px "Yu Mincho", serif; letter-spacing: .1em; }
+  #lexicon .head input { flex: 1; font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fffaf0; }
+  #lexicon .body { flex: 1; display: flex; min-height: 0; }
+  #lexicon .list { width: 46%; overflow-y: auto; padding: 8px 10px; border-right: 1px solid var(--line); }
+  #lexicon .list .cat { font-size: 11px; color: var(--sub); margin: 8px 0 4px; letter-spacing: .1em; }
+  #lexicon .list button { font-size: 13px; margin: 0 4px 4px 0; padding: 3px 8px; }
+  #lexicon .detail { flex: 1; overflow-y: auto; padding: 12px 16px; }
+  #lexicon .detail h3 { font: 600 22px "Yu Mincho", serif; margin: 0 0 4px; letter-spacing: .08em; }
+  #lexicon .detail .yomi { font-size: 12px; color: var(--sub); margin-bottom: 10px; }
+  #lexicon .detail p { font-size: 14px; line-height: 1.8; margin: 0; }
+  #lexicon .detail .hint { color: var(--sub); font-size: 13px; }
+  #glossary { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); max-width: 460px; background: rgba(243, 236, 220, 0.94); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; padding: 8px 12px; pointer-events: none; box-shadow: 0 1px 6px rgba(0,0,0,0.12); }
+  #glossary .term { font: 600 16px "Yu Mincho", serif; letter-spacing: .08em; }
+  #glossary .yomi { font-size: 11px; color: var(--sub); margin-left: 8px; }
+  #glossary .desc { font-size: 13px; line-height: 1.6; margin-top: 4px; }
+  #glossary .sub { font-size: 12px; color: var(--sub); line-height: 1.5; margin-top: 4px; }
+  #glossary .sub:empty { display: none; }
+  .timeRow { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 12px; color: var(--sub); }
+  .timeRow input { flex: 1; accent-color: var(--accent); }
+  #timeLabel { min-width: 9em; font-family: "Yu Mincho", serif; color: var(--ink); }
+  #walkhud { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); text-align: center; pointer-events: none; }
+  #walkhud .town { font: 600 20px "Yuji Syuku", "Yu Mincho", serif; letter-spacing: .15em; color: var(--ink); text-shadow: 0 0 6px var(--paper), 0 0 3px var(--paper); }
+  #walkhud .hint { font-size: 12px; color: var(--sub); background: rgba(243, 236, 220, 0.85); padding: 2px 8px; border-radius: 3px; margin-top: 4px; display: inline-block; }
+  #credit { position: absolute; right: 8px; bottom: 6px; font-size: 11px; color: var(--sub); background: rgba(243, 236, 220, 0.85); padding: 2px 6px; border-radius: 3px; }
+  #credit a { color: var(--sub); }
+  #credit { white-space: nowrap; }
+  #toMap { display: inline-block; font-size: 12px; color: var(--sub); text-decoration: none; margin: 0 0 4px; }
+  #toMap:hover { color: var(--accent); }
+  #travel, #kachi, #watashi { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); max-width: min(480px, 60vw); background: rgba(243, 236, 220, 0.95); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 4px; padding: 8px 12px; box-shadow: 0 1px 6px rgba(0,0,0,0.15); z-index: 5; }
+  #travel .where, #kachi .where, #watashi .where { font: 600 15px "Yu Mincho", serif; letter-spacing: .08em; }
+  #travel .msg, #kachi .msg, #watashi .msg { font-size: 13px; line-height: 1.6; margin: 2px 0 6px; }
+  #travel .hint, #kachi .hint, #watashi .hint { font-size: 12px; color: var(--sub); line-height: 1.5; margin: -2px 0 6px; }
+  #travel .hint:empty, #kachi .hint:empty, #watashi .hint:empty { display: none; }
+  #travel .go, #kachi .go, #watashi .go { font-weight: 600; border-color: var(--accent); background: var(--accent); color: #fff; margin: 0 8px 0 0; }
+  #travel .map, #kachi .map, #watashi .map { font-size: 12px; color: var(--sub); }
+  #creditFull { position: absolute; right: 8px; bottom: 30px; max-width: min(560px, 70vw); font-size: 11px; line-height: 1.6; color: var(--ink); background: rgba(243, 236, 220, 0.96); border: 1px solid var(--line); padding: 8px 10px; border-radius: 4px; }
+  /* 読み込みの札（8.10-02）：町に入るまで、紙の地に町の名と支度の様子を縦書きで出す。最初の1枚を描いたら消す（main.js） */
+  #loading { position: fixed; inset: 0; z-index: 50; background: var(--paper); display: flex; align-items: center; justify-content: center; }
+  #loading .tate { writing-mode: vertical-rl; } /* 縦書きでは、中の札は右から左へ並ぶ（右に町の名、左に支度の様子） */
+  #loading .title { font: 600 34px "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .25em; color: var(--ink); }
+  #loading .state { margin-right: 14px; font: 17px "Yu Mincho", "Hiragino Mincho ProN", serif; letter-spacing: .2em; color: var(--sub); padding-top: 2.2em; }
+  #loading .state.err { color: var(--accent); }
+</style>
+<link rel="stylesheet" href="touch.css"><!-- スマホ・タブレットの画面（7.5-01） -->
+</head>
+<body>
+<div id="loading"><div class="tate"><div class="title">江戸の町</div><div class="state">絵図を広げています</div></div></div>
+<div id="view"></div>
+<div id="ui">
+  <a id="toMap" href="dochu.html">道中図へ戻る（町を選ぶ）</a>
+  <div class="uiHead"><h1>江戸の町</h1><button id="uiFold" aria-expanded="true">たたむ</button></div>
+  <div id="uiBody">
+  <p class="lead">日本橋のまわりの江戸の町。尾張屋版の切絵図の町割の上に、町屋・橋・河岸を立ち上げた</p>
+  <button data-view="walk" class="walk">歩く（足軽の目線）</button><br>
+  <span id="viewBtns"><button data-view="overview">俯瞰</button>
+  <button data-view="nihonbashi">日本橋の上</button>
+  <button data-view="echigo">越後屋の前</button>
+  <button data-view="imagawa">今川橋</button>
+  <button data-view="kashi">日本橋川の河岸</button></span>
+  <div class="row" style="margin-top:4px"><span>時刻</span><button data-time="6">朝</button><button data-time="12">昼</button><button data-time="17.4">夕</button><button data-time="21">夜</button></div>
+  <div class="row"><span>季節</span><button data-season="shogatsu">正月</button><button data-season="hina">雛市</button><button data-season="haru">春</button><button data-season="natsu">夏</button><button data-season="aki">秋</button><button data-season="fuyu">冬</button></div>
+  <div class="row"><span>天気</span><button data-tenki="hare">晴れ</button><button data-tenki="kumori">くもり</button><button data-tenki="ame">雨</button><button data-tenki="ooame">大雨</button><button data-tenki="yuki" hidden>雪</button><button data-tenki="kiri">霧</button></div>
+  <div class="timeRow"><input type="range" id="time" min="0" max="24" step="0.1" value="10"><span id="timeLabel"></span></div>
+  <div class="row"><span>見た目</span><button data-style="model">模型</button><button data-style="line">輪郭</button><button data-style="ukiyoe">浮世絵</button></div>
+  <div><!-- 地図の押しボタンはやめた（8.10-03。右上の小さな地図を押すと大きく開く。M でも） --><button id="sound">音：切</button><button id="glossaryBtn" class="on">用語：入</button><button id="lexiconBtn">用語辞書</button><button id="fullBtn" hidden>全画面</button></div>
+  <!-- 操作の説明と重さの数は、いつもは出さない（8.10-04。H・F3 で出す） -->
+  <p class="helpLink"><a href="#" id="opHelpBtn">操作の説明（H）</a></p>
+  <div id="opHelp" hidden><b>見物</b>：ドラッグで回す／右ドラッグで動かす／ホイールで近づく・離れる／W・A・S・D・矢印で動く（Shift 速く・Q・E 上下）<br><b>地図</b>：右上の地図を押す（M）。押した所へ飛ぶ。Shift＋押すとそこを歩く<br><b>歩く</b>：「歩く」を押す。画面を押すとマウスで見回せる。W・A・S・D で歩く・Shift で走る・Esc で見回しをやめる<br><b>町の出口・渡し場</b>：札が出たら Enter で進む<br><b>F3</b>：重さの数を出す・消す</div>
+  <p class="help" id="stats" hidden>町を組み立て中…</p>
+  </div>
+</div>
+<button id="modeBtn">歩く</button><!-- 指で触る画面のときだけ（touch.js・touch.css） -->
+<div id="stick"><div class="knob"></div></div>
+<canvas id="minimap" width="200" height="200" title="押すと大きな地図を開く（M）"></canvas>
+<div id="mapName"><span></span></div>
+<div id="lexicon" hidden><div class="head"><b>用語辞書</b><input type="search" placeholder="絞り込み（例：木戸、長屋）"><button class="close">閉じる</button></div><div class="body"><div class="list"></div><div class="detail"><p class="hint">用語を押すと説明が出ます。</p></div></div></div>
+<div id="glossary" hidden><div><span class="term"></span><span class="yomi"></span></div><div class="desc"></div><div class="sub"></div></div>
+<div id="travel" hidden><div class="where"></div><div class="msg"></div><div class="hint"></div><button class="go"></button><a class="map" href="dochu.html">道中図へ</a></div>
+<div id="kachi" hidden><div class="where"></div><div class="msg"></div><button class="go"></button></div>
+<div id="watashi" hidden><div class="where"></div><div class="msg"></div><button class="go"></button></div>
+<div id="bigmap" hidden><div class="head"><b>場面の地図</b><span>押した所へ、斜め上から飛ぶ。Shift を押しながらだと、そこに立って歩く</span><div class="aruki"><button data-map="tobu">押した所へ飛ぶ</button><button data-map="aruku">押した所を歩く</button></div><button class="close">閉じる（M・Esc）</button></div><canvas></canvas></div>
+<div id="walkhud" hidden><div class="town"></div><div class="hint"></div></div>
+<button id="creditMini">出典</button>
+<div id="credit" class="edoCredit">地形：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院 標高タイル</a>を加工して作成 ／ 町割：尾張屋版江戸切絵図（国立国会図書館）・CODH江戸マップ ／ <a href="shutten.html" target="_blank">出典と利用条件</a></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/utils/BufferGeometryUtils.js"></script>
+<script src="assets/textures.js"></script>
+<script src="3d/textures.js"></script>
+<script>
+  // 読み込むデータ：?scene=名前 なら data/scenes/名前/（宿場・道中の場面。tools/build_scene.mjs）、なければ江戸の町（data/edo/）
+  window.EDO_SCENE = (new URLSearchParams(location.search).get("scene") || "").match(/^[a-z0-9_-]+$/)?.[0] || null;
+  document.getElementById("toMap").href = "dochu.html#" + (EDO_SCENE || "edo"); // 道中図に戻ると、この町を選んだ状態で開く
+  document.write('<script src="../data/scenes/index.js"><' + '/script>'); // 場面の一覧（前後の町へ移る。3d/travel.js）
+  // 読み込みの札（8.10-02）：支度の様子を書きかえる。読み込みの途中で止まったら、そう書く
+  window.EDO_LOADING = (t, err) => { const el = document.querySelector("#loading .state"); if (el) { el.textContent = t; el.classList.toggle("err", !!err); } };
+  window.addEventListener("error", (e) => { if (document.getElementById("loading")) EDO_LOADING("読み込めませんでした（" + (e.message || "わけは分かりません") + "）", true); });
+  document.write('<script>{ const s = (window.SCENE_INDEX || []).find((v) => v.key === (EDO_SCENE || "edo")); if (s) document.querySelector("#loading .title").textContent = s.title; }<' + '/script>'); // 町の名は場面の一覧から（場面のデータより先に出す）
+  document.write('<script src="' + (EDO_SCENE ? "../data/scenes/" + EDO_SCENE + "/bundle.js" : "../data/edo/bundle.js") + '"><' + '/script>');
+</script>
+<script>
+  // 場面のとき：題・説明・視点のボタン・出典を、場面のデータに合わせる
+  { const SC = window.EDO_DATA?.scene; if (SC) {
+    document.title = SC.title + "（3D）";
+    document.querySelector("#ui h1").textContent = SC.title; document.querySelector("#ui .lead").textContent = SC.lead;
+    document.getElementById("viewBtns").innerHTML = SC.views.map((v) => '<button data-view="' + v.key + '">' + v.label + "</button>").join(" ");
+    // 出典：画面には短く（江戸の町と同じ右下の1行）。くわしい出典は「出典の詳細」を押すと出る
+    const cr = document.getElementById("credit");
+    cr.innerHTML = '地形：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院 標高タイル</a>を加工して作成 ／ ' + SC.credit_short + ' ／ <a href="#" id="creditMore">出典の詳細</a> ／ <a href="shutten.html" target="_blank">利用条件</a>';
+    const full = document.createElement("div"); full.id = "creditFull"; full.hidden = true; full.textContent = SC.credit; cr.after(full);
+    document.getElementById("creditMore").addEventListener("click", (e) => { e.preventDefault(); full.hidden = !full.hidden; });
+  } }
+</script>
+<script src="3d/device.js"></script>
+<script src="3d/geo.js"></script>
+<script src="3d/ground.js"></script>
+<script src="3d/outskirts.js"></script>
+<script src="3d/backdrop.js"></script>
+<script src="3d/bridges.js"></script>
+<script src="3d/machiya.js"></script>
+<script src="assets/models.js"></script>
+<script src="3d/models.js"></script>
+<script src="3d/ie_kit.js"></script>
+<script src="3d/ki.js"></script>
+<script src="3d/facilities.js"></script>
+<script src="3d/shuku.js"></script>
+<script src="3d/waki.js"></script>
+<script src="3d/yugyoji.js"></script>
+<script src="3d/castle.js"></script>
+<script src="3d/sekisho.js"></script>
+<script src="3d/yashiki.js"></script>
+<script src="3d/shikichi.js"></script>
+<script src="3d/yosui.js"></script>
+<script src="3d/sawa.js"></script>
+<script src="3d/ishidatami.js"></script>
+<script src="3d/nori.js"></script>
+<script src="3d/gogan.js"></script>
+<script src="3d/kachi.js"></script>
+<script src="3d/town.js"></script>
+<script src="3d/boats.js"></script>
+<script src="3d/watashi.js"></script>
+<script src="3d/kaido.js"></script>
+<script src="3d/gake.js"></script>
+<script src="3d/people.js"></script>
+<script src="3d/karuku.js"></script>
+<script src="3d/style.js"></script>
+<script src="3d/walk.js"></script>
+<script src="3d/touch.js"></script>
+<script src="3d/travel.js"></script>
+<script src="3d/walktest.js"></script>
+<script src="3d/timeofday.js"></script>
+<script src="3d/season.js"></script>
+<script src="3d/tenki.js"></script>
+<script src="3d/lights.js"></script>
+<script src="3d/minimap.js"></script>
+<script src="3d/explore.js"></script>
+<script src="3d/panel.js"></script>
+<script src="assets/sounds.js"></script>
+<script src="3d/audio.js"></script>
+<script src="3d/glossary.js"></script>
+<script>
+  // 看板に使う毛筆書体と質感素材の画像を読み込んでから、町を組み立てる
+  // 書体の指定（CSS）が読み込まれてから書体本体を読み込む
+  // 看板に使う文字（屋号・売り物・看板の文句）をすべて集め、毛筆書体のその文字の分を読み込んでから町を組み立てる。
+  // 書体は文字の種類ごとに分けて配信されるので、使う文字を全部渡さないと、足りない文字が明朝体で描かれてしまう
+  const signChars = () => { const set = new Set("御薬" + (window.EDO3D?.FACILITY_CHARS || "")); for (const f of (window.EDO_DATA?.buildings?.features || [])) { const p = f.properties;
+    for (const t of [p.shop_name, p.trade, p.signText, ...(p.signs || []).map((g) => g.text)]) for (const ch of t || "") set.add(ch); } return [...set].join(""); };
+  window.addEventListener("load", () => { EDO_LOADING("書体と色をととのえています"); return Promise.all([document.fonts.load('48px "Yuji Syuku"', signChars()), EDO3D.Tex.ready]).finally(() => { EDO_LOADING("町を組み立てています"); setTimeout(() => { const s = document.createElement("script"); s.src = "3d/main.js"; document.body.appendChild(s); }, 30); }); }); // 札の字を書きかえてから組み立てる（組み立ての間は画面が止まるので、先に1枚描かせる）
+</script>
+</body>
+</html>

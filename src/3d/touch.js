@@ -1,0 +1,92 @@
+// 指での操作（スマホ・タブレット。7.5-01。設計は design/koukai.md の「スマホ・タブレットの操作」）
+// ・歩く：左下の丸（スティック）を、行きたい向きへ倒す。丸の外まで倒すと走る。左下のあたりなら、丸から少し外れた所を押しても、そこに丸が来る
+// ・見回す：ほかの所を 1 本指でなぞる。歩きながらでも（2 本の指を別々に数える）
+// ・見物：1 本指で回す、2 本指でつまむと近づく・離れる、2 本指でずらすと動く（OrbitControls）。物を軽くたたくと用語の札
+// ・左上の「歩く」「見物に戻る」で切りかえる。歩き始めるのは、今見ている所のそばの道
+// 指で触っていないとき（PC）は、何も出さず、何もしない（device.js の on）
+(function () {
+  const E = window.EDO3D, DEV = window.EDO_DEV, $ = (s) => document.querySelector(s);
+  const DEAD = 0.2, RUN_ON = 1.2, RUN_OFF = 1.0; // 倒し具合（丸の半径を 1 として）：これより小さいと止まったまま・走り始める・歩きに戻る
+  let dom, stick, knob, modeBtn, api, R = 56;
+  let st = null, lk = null, usedStick = false, usedLook = false, was = null; // st：スティックの指 lk：見回す指
+  let tap = null, fingers = 0;
+
+  const home = () => { stick.style.left = stick.style.bottom = stick.style.top = ""; knob.style.transform = ""; stick.classList.remove("run", "on"); };
+  const inStick = (x, y) => { const r = stick.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return Math.hypot(x - cx, y - cy) < R * 1.35 || (x < window.innerWidth * 0.42 && y > window.innerHeight * 0.58); };
+
+  function down(e) {
+    if (e.pointerType === "mouse") return;
+    fingers++; tap = fingers === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() } : null;
+    if (!E.Walk.active) return;
+    if (!st && inStick(e.clientX, e.clientY)) { // 押した所に丸を持ってくる（画面の端からはみ出さない所まで）
+      const m = R + 8, x = Math.max(m, e.clientX), y = Math.min(window.innerHeight - m, e.clientY), r = stick.getBoundingClientRect();
+      const near = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2)) < R; // 丸の中を押したときは動かさない
+      st = { id: e.pointerId, x: near ? r.left + r.width / 2 : x, y: near ? r.top + r.height / 2 : y, run: false };
+      stick.style.left = st.x - r.width / 2 + "px"; stick.style.top = st.y - r.height / 2 + "px"; stick.style.bottom = "auto"; stick.classList.add("on"); lean(e);
+    } else if (!lk) lk = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { dom.setPointerCapture(e.pointerId); } catch { /* 離れたあとなら、そのままでよい */ }
+  }
+  function lean(e) {
+    const dx = e.clientX - st.x, dy = e.clientY - st.y, d = Math.hypot(dx, dy), m = d / R, k = d ? Math.min(1, m) * R / d : 0;
+    st.run = m > (st.run ? RUN_OFF : RUN_ON);
+    knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`; stick.classList.toggle("run", st.run);
+    if (m < DEAD) { E.Walk.setStick(0, 0, false); return; }
+    const p = Math.min(1, 0.45 + (m - DEAD) / 0.5); // 少し倒すとゆっくり、半分を越えたらふつうの足どり
+    E.Walk.setStick(-dy / d * p, dx / d * p, st.run); if (!usedStick) { usedStick = true; E.Walk.updateHud(true); }
+  }
+  function moveTo(e) {
+    if (e.pointerType === "mouse") return;
+    if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 9) { tap = null; if (!E.Walk.active) E.Glossary.hide(); }
+    if (st?.id === e.pointerId) lean(e);
+    else if (lk?.id === e.pointerId) {
+      const k = 2.3 / Math.min(window.innerWidth, window.innerHeight); // 画面の短い側いっぱいになぞると、130 度ほど回る
+      E.Walk.look((e.clientX - lk.x) * k, (e.clientY - lk.y) * k); lk.x = e.clientX; lk.y = e.clientY;
+      if (!usedLook) { usedLook = true; E.Walk.updateHud(true); }
+    }
+  }
+  function up(e) {
+    if (e.pointerType === "mouse") return;
+    fingers = Math.max(0, fingers - 1);
+    if (st?.id === e.pointerId) { st = null; E.Walk.setStick(0, 0, false); home(); }
+    if (lk?.id === e.pointerId) lk = null;
+    if (tap && tap.id === e.pointerId && e.type === "pointerup" && performance.now() - tap.t < 400 && !E.Walk.active) api.tapAt(tap.x, tap.y);
+    if (tap?.id === e.pointerId) tap = null;
+  }
+  const release = () => { st = lk = tap = null; fingers = 0; E.Walk.setStick(0, 0, false); home(); };
+
+  E.Touch = {
+    get on() { return DEV.on; },
+    get _state() { return { stick: st && { ...st }, look: !!lk, fingers }; }, // 確かめ用
+    // 歩くときの一言（walk.js の updateHud から）。両方を 1 度ずつ使ったら、もう出さない
+    hint() { return usedStick && usedLook ? "" : usedStick ? "ほかの所をなぞると、見回せます" : usedLook ? "左下の丸を倒すと、歩きます" : "左下の丸を倒すと歩く（大きく倒すと走る）。ほかの所をなぞると見回す"; },
+    // api：{ tapAt(x, y)：見物で物をたたいた, walk()：歩き始める, leave()：見物に戻る }
+    init(canvas, a) {
+      dom = canvas; api = a; stick = $("#stick"); knob = stick.querySelector(".knob"); modeBtn = $("#modeBtn");
+      dom.addEventListener("pointerdown", down); dom.addEventListener("pointermove", moveTo);
+      for (const k of ["pointerup", "pointercancel"]) dom.addEventListener(k, up);
+      dom.addEventListener("contextmenu", (e) => { if (DEV.on) e.preventDefault(); }); // 長く押しても、一覧を出さない
+      window.addEventListener("blur", release); document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
+      window.addEventListener("resize", () => { R = stick.offsetWidth ? stick.offsetWidth * 0.46 : R; if (st || lk) release(); }); // 向きを変えたら、指を離したことにする
+      modeBtn.addEventListener("click", () => { E.Walk.active ? api.leave() : api.walk(); });
+      // 画面いっぱいに（できる機械だけ。iPhone はできないので出さない）
+      const full = $("#fullBtn"); full.addEventListener("click", () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); });
+      document.addEventListener("fullscreenchange", () => { full.classList.toggle("on", !!document.fullscreenElement); });
+      const cred = $("#creditMini"); cred.addEventListener("click", () => document.body.classList.toggle("credOpen"));
+      const pc = { help: $("#opHelp").innerHTML, link: $("#opHelpBtn").textContent, map: $("#bigmap .head span").textContent, close: $("#bigmap .close").textContent };
+      DEV.onChange((on) => { // 指とマウスで、説明の言葉をかえる
+        full.hidden = !(on && document.fullscreenEnabled);
+        $("#opHelp").innerHTML = on ? "<b>見物</b>：1 本指でなぞると回る。2 本指でつまむと近づく・離れる、2 本指でずらすと動く。物を軽くたたくと、用語の説明が出る<br><b>地図</b>：右上の地図を押す。押した所へ飛ぶか、そこを歩くかは、地図の上で選ぶ<br><b>歩く</b>：左上の「歩く」を押す。左下の丸を行きたい向きへ倒すと歩く。丸の外まで倒すと走る。ほかの所をなぞると見回す<br><b>町の出口・渡し場</b>：札が出たら、赤い所を押して進む" : pc.help;
+        $("#opHelpBtn").textContent = on ? "操作の説明" : pc.link;
+        $("#bigmap .head span").textContent = on ? "" : pc.map; $("#bigmap .close").textContent = on ? "閉じる" : pc.close;
+        if (E.controls) E.controls.screenSpacePanning = !on; // 2 本指でずらすと、地面にそって動く（PC の右ドラッグは前のまま）
+        if (!on) release(); if (E.Walk.active) E.Walk.updateHud(true); });
+    },
+    // 毎コマ：歩いているかどうかが変わったとき
+    update(walking) {
+      if (walking === was) return; was = walking;
+      if (!walking && st) release(); lk = null; tap = null;
+      modeBtn.textContent = walking ? "見物に戻る" : "歩く"; R = stick.offsetWidth ? stick.offsetWidth * 0.46 : R;
+    },
+  };
+})();
