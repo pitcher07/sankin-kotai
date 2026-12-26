@@ -1,7 +1,7 @@
 /* スマホ・タブレットの画面（7.5-01。設計は design/koukai.md）。
    body.touch：指で触っているとき（device.js） ／ body.small：画面の短い側が 600 より小さい ／ body.tate：縦に長い ／ body.walking：歩いているとき（panel.js）
    PC（どの印もない）では、下の「指のときだけ出す物」を隠すだけ */
-#stick, #modeBtn, #fullBtn, #creditMini, #bigmap .aruki { display: none; }
+#stick, #joge, #modeBtn, #fullBtn, #creditMini, #bigmap .aruki { display: none; }
 
 body.touch { position: fixed; inset: 0; width: 100%; height: 100dvh; overscroll-behavior: none; touch-action: manipulation;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -15,12 +15,17 @@ body.touch #toMap { padding: 6px 0; }
 body.touch #lexicon .list button { padding: 6px 11px; margin: 0 6px 6px 0; }
 body.touch #fullBtn:not([hidden]) { display: inline-block; }
 
-/* スティック（左下の丸）。指の動きは画面のほう（canvas）で受けるので、丸そのものは押せない */
-body.touch.walking #stick { display: block; position: absolute; left: 22px; bottom: 34px; width: 122px; height: 122px; box-sizing: border-box; border-radius: 50%; pointer-events: none; z-index: 3;
+/* スティック（左下の丸。歩く・見物で飛ぶ）。指の動きは画面のほう（canvas）で受けるので、丸そのものは押せない */
+body.touch #stick { display: block; position: absolute; left: 22px; bottom: 34px; width: 122px; height: 122px; box-sizing: border-box; border-radius: 50%; pointer-events: none; z-index: 3;
   background: rgba(243, 236, 220, 0.42); border: 2px solid rgba(43, 38, 32, 0.38); }
+body.touch:not(.small) #ui:not(.fold) ~ #stick { left: 322px; } /* タブレットで左上の欄をひらいているときは、その右へよける */
 #stick .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(255, 250, 240, 0.92); border: 1px solid rgba(43, 38, 32, 0.45); box-sizing: border-box; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25); }
 #stick.on { background: rgba(243, 236, 220, 0.6); }
 #stick.run { border-color: var(--accent); } #stick.run .knob { background: var(--accent); }
+/* 上へ・下へ（見物のとき、右下） */
+body.touch:not(.walking) #joge { display: flex; flex-direction: column; gap: 10px; position: absolute; right: 22px; bottom: 44px; z-index: 3; }
+body.touch #joge button { width: 58px; height: 52px; margin: 0; padding: 0; font-weight: 600; background: rgba(255, 250, 240, 0.9); box-shadow: 0 1px 5px rgba(0, 0, 0, 0.25); touch-action: none; }
+body.touch #joge button.on { background: var(--accent); color: #fff; }
 /* 歩く／見物に戻る（左上の札の下。札をひらいているあいだは、札の中に「歩く」があるので隠す） */
 body.touch #ui.fold ~ #modeBtn { display: block; position: absolute; left: 12px; top: 80px; margin: 0; padding: 9px 16px; font-weight: 600; background: rgba(255, 250, 240, 0.95); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15); }
 body.touch:not(.walking) #modeBtn { background: var(--accent) !important; border-color: var(--accent); color: #fff; }
@@ -48,20 +53,19 @@ body.small.credOpen #credit { display: block; white-space: normal; right: 8px; l
 body.small #creditFull { left: 8px; right: 8px; bottom: 34px; max-width: none; max-height: 70vh; overflow-y: auto; z-index: 7; }
 body.small:not(.credOpen) #creditFull { display: none; }
 /* 用語の札・町の名・町の出口の札 */
-body.small #glossary { left: 8px; right: 8px; bottom: 40px; transform: none; max-width: none; padding: 7px 11px; }
+body.small #glossary { left: 8px; right: 8px; top: 138px; bottom: auto; transform: none; max-width: none; padding: 7px 11px; }
 body.small #glossary .desc { font-size: 12.5px; line-height: 1.55; }
-/* 歩いているときは、行く先の道を隠さないよう、空の所（上）に。町の出口・渡し場の札が出ているあいだは、そちらを先に見せる */
-body.small.walking #glossary { top: 138px; bottom: auto; }
+/* 用語の札は、行く先の道と左下の丸を隠さないよう、空の所（上）に。町の出口・渡し場の札が出ているあいだは、そちらを先に見せる */
 body.small.walking:has(#travel:not([hidden]), #kachi:not([hidden]), #watashi:not([hidden])) #glossary { display: none; }
 body.small #walkhud .town { display: none; } /* 町の名は、右上の地図の下にある */
 body.small.walking #walkhud { left: 156px; right: 8px; bottom: 34px; transform: none; }
 body.small #travel, body.small #kachi, body.small #watashi { left: 8px; right: 8px; top: 138px; transform: none; max-width: none; }
-/* 横に持ったとき：札は左上の町の名と右上の地図のあいだ、用語の札は丸の右に */
+/* 横に持ったとき：札は左上の町の名と右上の地図のあいだに */
 body.small:not(.tate) #travel, body.small:not(.tate) #kachi, body.small:not(.tate) #watashi { left: 222px; right: 122px; top: 8px; }
-body.small:not(.tate) #glossary { left: 160px; right: 60px; bottom: 34px; max-width: 480px; margin: 0 auto; }
-body.small:not(.tate).walking #glossary { left: 222px; right: 122px; top: 8px; bottom: auto; margin: 0 auto; }
+body.small:not(.tate) #glossary { left: 222px; right: 122px; top: 8px; max-width: 480px; margin: 0 auto; }
+body.small #joge { right: 10px; bottom: 40px; }
 body.small:not(.tate).walking #walkhud { bottom: 26px; right: 60px; }
-body.small:not(.tate).walking #stick { bottom: 22px; }
+body.small:not(.tate) #stick { bottom: 22px; }
 /* 用語辞書：縦に持ったときは、上に一覧・下に説明 */
 body.small #lexicon { width: calc(100vw - 16px); height: calc(100dvh - 16px); }
 body.touch #lexicon .head input { font-size: 16px; min-width: 0; } /* 16 より小さいと、iPhone は字を打つときに画面を勝手に大きくする */

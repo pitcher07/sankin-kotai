@@ -2,11 +2,12 @@
 // ・右上の小さな地図を押す（または M キー）：場面全体の地図を、小さな地図の所から広げて大きく出す（8.10-03。前は「地図（M）」の押しボタン）。押した所へ、斜め上からの視点で飛ぶ。Shift を押しながらなら、そこに立って歩き出す
 // ・H：操作の説明を出す・消す。F3：重さの数を出す・消す（8.10-04。いつもは出さない。確かめ用の ,lite・,tri・,stats のときは出す）
 // ・俯瞰（歩いていないとき）：W・A・S・D／矢印で視点を前後左右に動かす（見ている向きのまま、地面と平行に）。Shift で速く、Q・E で上・下
+//   スマホ・タブレットでは、左下の丸と「上へ」「下へ」で同じ動きをする（touch.js から setStick・setUp。2026-12-26）
 // 地図の下地は、右上の小さな地図（minimap.js）と同じもの（区画・堀川・道・橋）を使う
 (function () {
   const E = window.EDO3D;
   let camera, controls, onWalk, aruku = false, box, cv, ctx, base, scale = 1, ox = 0, oy = 0;
-  const keys = new Set();
+  const keys = new Set(), yubi = { f: 0, r: 0, u: 0, fast: false }; // yubi：指の丸の倒し具合（前・右。長さは 1 まで）と、上へ（1）・下へ（-1）
   const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", KeyQ: "u", KeyE: "d" };
 
   // 印 p のそばで、ほかと重ならない札の置き場所 [x, y, 幅, 高さ] をさがす（Godot の chizu.gd の _okidokoro と同じ順）。なければ null
@@ -59,6 +60,8 @@
     document.querySelectorAll("[data-view]").forEach((b) => b.classList.remove("on"));
   }
   E.Explore = {
+    setStick(f, r, fast) { yubi.f = f; yubi.r = r; yubi.fast = fast; },
+    setUp(u) { yubi.u = u; },
     flyTo, // 歩くのをやめて、その所を斜め上から見る（指の「見物に戻る」。touch.js）
     init(cam, ctl, walkAt) {
       camera = cam; controls = ctl; onWalk = walkAt;
@@ -97,13 +100,14 @@
     },
     // 俯瞰のとき毎コマ：押しているキーの向きへ、視点（カメラと見ている所）をいっしょに動かす。速さは高さに合わせる（低いと遅く、高いと速く）
     update(dt) {
-      if (E.Walk.active || !keys.size) return;
+      if (E.Walk.active || !(keys.size || yubi.f || yubi.r || yubi.u)) return;
       const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; if (d.lengthSq() < 1e-6) return; d.normalize();
       const r = new THREE.Vector3(-d.z, 0, d.x), h = Math.max(5, camera.position.y - E.elevLocal(camera.position.x, camera.position.z));
-      const sp = Math.min(400, 8 + h * 1.2) * (keys.has("fast") ? 3 : 1) * dt, m = new THREE.Vector3();
+      const sp = Math.min(400, 8 + h * 1.2) * (keys.has("fast") || yubi.fast ? 3 : 1) * dt, m = new THREE.Vector3();
       if (keys.has("f")) m.add(d); if (keys.has("b")) m.sub(d); if (keys.has("r")) m.add(r); if (keys.has("l")) m.sub(r);
-      if (m.lengthSq()) m.normalize().multiplyScalar(sp);
-      if (keys.has("u")) m.y += sp * 0.6; if (keys.has("d")) m.y -= sp * 0.6;
+      m.addScaledVector(d, yubi.f).addScaledVector(r, yubi.r); m.multiplyScalar(sp / Math.max(1, m.length())); // 斜めでも速さは同じ。丸を少し倒したときは、ゆっくり
+      if (keys.has("u")) m.y += sp * 0.6; if (keys.has("d")) m.y -= sp * 0.6; m.y += sp * 0.6 * yubi.u;
+      if (m.y > 0 && h > 1200) m.y = 0; // これより高いと、霞で町が見えない
       const B = E.bounds, t = controls.target;
       const nx = Math.max(B.minX, Math.min(B.maxX, t.x + m.x)), nz = Math.max(B.minZ, Math.min(B.maxZ, t.z + m.z)); m.x = nx - t.x; m.z = nz - t.z;
       if (camera.position.y + m.y < E.elevLocal(camera.position.x, camera.position.z) + 3) m.y = 0;
