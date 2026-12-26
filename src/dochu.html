@@ -309,7 +309,7 @@ cards.forEach((c, i) => { c.addEventListener("click", (e) => { if (!e.target.clo
   c.addEventListener("mouseenter", () => { const g = segs.get(SCENES[i].key)?.querySelector(".body"); if (g && i !== sel) g.setAttribute("stroke-width", 10); });
   c.addEventListener("mouseleave", () => { const g = segs.get(SCENES[i].key)?.querySelector(".body"); if (g && i !== sel) g.setAttribute("stroke-width", 7); }); });
 // #oiso-shuku のように、町の名を付けて開くとその町を選んだ状態にする（3D の画面の「道中図へ」から戻ったとき）
-if (!location.hash.startsWith("#tabi=")) { const h = decodeURIComponent(location.hash.slice(1)); const i = SCENES.findIndex((s) => hashKey(s) === h); select(i >= 0 ? i : 0); }
+if (!location.hash.startsWith("#tabi=")) { const h = decodeURIComponent(location.hash.slice(1)); const i = SCENES.findIndex((s) => hashKey(s) === h); select(i >= 0 ? i : 0, i >= 0); } // はじめて開いたときは、図の上から見せる（小さな画面で題が切れていた。2026-12-26）
 
 // ---------- 道中の早送り（4.5-02 の3段目。設計は design/dochu.md） ----------
 // 町の出口（3d/travel.js）から dochu.html#tabi=出た場面,入る場面,入る側,時刻,季節,見た目 で開く。
