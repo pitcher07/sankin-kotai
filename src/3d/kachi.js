@@ -144,7 +144,7 @@
     bridgeOn,
     onDeck: (x, z) => deckOf(x, z) !== null,
     deckY: deckOf,
-    setSeason(sn) { const before = E.Walk?.active ? E.Walk.position : null, wasOn = before && deckOf(before[0], before[2]) !== null;
+    setSeason(sn) { const before = E.Walk?.foot ? E.Walk.position : null, wasOn = before && deckOf(before[0], before[2]) !== null;
       season = sn; if (grp) grp.visible = list.some((K) => bridgeOn(K)); if (riding && bridgeOn(riding.K)) finish();
       // 仮橋の上にいるときに仮橋のない季節へ変えたら、近いほうの岸（仮橋の端の 2m 外）へ下ろす
       if (wasOn && deckOf(before[0], before[2]) === null) for (const K of list) for (const d of K.decks) { const dx = before[0] - d.A[0], dz = before[2] - d.A[1], t = (dx * d.ux + dz * d.uz) / d.L; if (t < -0.05 || t > 1.05 || Math.abs(-dx * d.uz + dz * d.ux) > d.w) continue;
@@ -155,14 +155,14 @@
       if (!box.querySelector(".back")) { const b = document.createElement("button"); b.className = "back"; b.textContent = "やめて元の岸へ戻る"; b.hidden = true; box.append(b); }
       box.querySelector(".go").addEventListener("click", () => start());
       box.querySelector(".back").addEventListener("click", back);
-      window.addEventListener("keydown", (e) => { if (e.key === "Enter" && ask && !riding && E.Walk.active) { e.preventDefault(); e.stopImmediatePropagation(); start(); } }, true);
+      window.addEventListener("keydown", (e) => { if (e.key === "Enter" && ask && !riding && E.Walk.foot) { e.preventDefault(); e.stopImmediatePropagation(); start(); } }, true);
       return { decks: list.reduce((n, K) => n + K.decks.length, 0) };
     },
     // 毎コマ（Walk.update より前）：水ぎわにいれば「渡してもらう」を出す。運ばれているときは、人足の位置と目の高さを進める
     update(dt) {
       if (!list.length) return;
       if (riding) {
-        if (!E.Walk.active) { riding = null; hide(); return; } // 視点を変えたら（歩くのをやめたら）運ぶのもやめる
+        if (!E.Walk.foot) { riding = null; hide(); return; } // 視点を変えたら（歩くのをやめたら）運ぶのもやめる
         step(dt); return;
       }
       ask = null;
@@ -173,7 +173,7 @@
       if (rm && E.Walk.active) { this._rideDone = true; const K = list[0]; prep(K); const s = K.L * +rm[1];
         let i = 0; K.spans.forEach(([a, b], k) => { if (Math.abs((a + b) / 2 - s) < Math.abs((K.spans[i][0] + K.spans[i][1]) / 2 - s)) i = k; });
         start({ K, i, dir: 1, s: K.spans[i][0] - 1 }); riding.s = Math.max(riding.s, Math.min(s, K.spans[i][1])); return; }
-      if (E.Walk.active) { const [x, , z] = E.Walk.position; ask = askAt(x, z); }
+      if (E.Walk.foot) { const [x, , z] = E.Walk.position; ask = askAt(x, z); }
       show(ask ? { kind: "ask", K: ask.K, to: farName(ask.K, ask.i, ask.dir) } : null);
     },
   };

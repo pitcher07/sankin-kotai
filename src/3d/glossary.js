@@ -28,12 +28,21 @@
     return { term: "見世", sub: p.stories === "zushi2" ? "厨子二階" : "表店", shop: p.shop_name };
   };
   const HEIGHT = { "1": 3.3, zushi2: 4.9, "2": 6.0 };
+  // 屋根の棟：[床からの高さ, 正面から棟までの奥行]（machiya.js・ie_kit.js の作り方と同じ。前は壁の高さ＋1.8m で、茅葺きの急な屋根より 2m 以上低かった。Godot の鳶が屋根をよける・とまるのに使う。7.9-05）
+  const mune = (p, F, Dp) => {
+    if (p.kind === "nagaya") return [2.5 + 0.38 * Dp / 2 + 0.2, Dp / 2];
+    if (p.kind === "dozo") return [5.4 + 0.55 * Dp / 2 + 0.45, Dp / 2];
+    if (p.buke) return [3.6 + (p.roof === "kaya" ? 0.75 : 0.45) * Dp / 2 + 0.3, Dp / 2];
+    const d = Math.min(Dp, Math.max(6, Math.min(9, Dp * 0.6))), nuri = p.facade === "nurigome"; // 主屋の奥行（それより奥は低い下屋）
+    return [(HEIGHT[p.stories] || 3.3) + (nuri ? 0.5 : p.roof === "kaya" ? 0.85 : 0.42) * d / 2 + (nuri ? 0.5 : 0.3), d / 2];
+  };
 
   function build() {
     for (const f of D.buildings.features) {
       const q = f.geometry.coordinates[0].slice(0, 4).map((c) => E.toLocal(...c)), p = f.properties;
-      const top = p.kind === "nagaya" ? 3.2 : p.kind === "dozo" ? 7.5 : (HEIGHT[p.stories] || 3.3) + 1.8;
-      addItem({ type: "bld", q, top, y: E.elevLocal(q[0][0], q[0][1]), info: buildingTerm(p) }, q.map((v) => v[0]), q.map((v) => v[1]));
+      const h = q.map((c) => E.elevLocal(...c)), yuka = Math.max(h[0], h[1], Math.max(...h) - 0.6); // 床の高さ（town.js の placeMatrixOf と同じ）
+      const [mh, md] = mune(p, Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]));
+      addItem({ type: "bld", q, top: yuka - h[0] + mh, mune: md, y: h[0], info: buildingTerm(p) }, q.map((v) => v[0]), q.map((v) => v[1]));
     }
     const FAC = { kido: ["木戸", 3.6, 9], jishinban: ["自身番", 3.5, 2], hinaichi: ["雛市", 3, 1.6], ido: ["井戸", 2.4, 0.8], rojikido: ["路地木戸", 2.5, 1.1], kosatsu: ["高札場", 5.5, 3.2] };
     for (const f of D.facilities.features) {
@@ -126,13 +135,15 @@
     openList() { if (this.panel) openList(this.panel); },
     // Godot へ書き出す（tools/godot/export_yogo.js。6.6-07）：升目に入れた物を1つずつ（同じ物は1回）。when（季節で出す物）は返さず、印 kachi を付ける
     _godot() { const seen = new Set(), out = []; for (const l of grid.values()) for (const it of l) { if (seen.has(it)) continue; seen.add(it); out.push(it); } return out; },
+    // 鳶（naru_tobi.js）：(x, z) の升目に入っている物と、升目の大きさ
+    items: (x, z) => grid.get(gk(x, z)), CELL,
     set enabled(v) { enabled = v; if (!v) card.hidden = true; },
     get enabled() { return enabled; },
     // 1秒に8回まで。o＝目の位置、d＝見る向き（単位ベクトル）
     update(o, d, walking) {
       if (!card || !enabled) return;
       const now = performance.now(); if (now - last < 125) return; last = now;
-      const hit = pick(o, d, walking ? 14 : 400), t = hit && TERMS.get(hit.term);
+      const hit = pick(o, d, walking === true ? 14 : walking || 400), /* 数を渡せば、その遠さまで（鳶） */ t = hit && TERMS.get(hit.term);
       const key = t ? t.term + (hit.name || "") : "";
       if (key === lastKey) return; lastKey = key;
       if (!t) { card.hidden = true; return; }

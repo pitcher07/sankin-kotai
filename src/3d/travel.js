@@ -38,7 +38,7 @@
   const urlOf = (ex) => { const t = ex.target, h = +document.getElementById("time").value, side = ex.side === "edo" ? "kamigata" : "edo", g = gapKm(ex);
     if (g != null && g > 0.3) return "dochu.html#tabi=" + [KEY || "edo", t.key || "edo", side, h, E.Season.current, E.Style.mode].join(",");
     return "view3d.html" + (t.key ? "?scene=" + t.key : "") + "#enter=" + side + "," + E.Style.mode + ",t=" + h + ",s=" + E.Season.current; };
-  function go() { if (shown?.target) location.href = urlOf(shown); }
+  function go() { if (!shown?.target) return; try { E.Walk.kind === "uma" ? sessionStorage.setItem("edo3d.uma", "1") : sessionStorage.removeItem("edo3d.uma"); } catch { /* 覚えられない環境では、次の町は歩きから */ } location.href = urlOf(shown); } // 馬で出たら、次の町でも馬（main.js。7.9-04）
 
   function show(ex) {
     if (shown === ex) return; shown = ex;

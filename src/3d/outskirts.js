@@ -122,7 +122,7 @@
     }
     // 切絵図の町の場面（scene.fill。tools/build_kiriezu_scene.mjs）：地形の範囲の内でも、作った帯の外の陸に同じ家を並べる（4.6-02）
     for (const f of SC?.fill || []) homes.push({ x: f[0], z: f[1], y: E.elevLocal(f[0], f[1]), rot: f[2], w: f[3], d: f[4], h: f[5], plaster: !!(f[6] & 1), ita: !!(f[6] & 2) });
-    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0); { const ix = [...box.index.array]; ix.splice(12, 12); box.setIndex(ix); box.clearGroups(); } // 上（屋根の下にかくれる）と底は作らない。家は数万軒あるので（7.9-07）
     // 切妻屋根（棟は x 方向。幅1・奥行1・高さ1の三角柱に、軒の出の分を加えて置く）
     const roof = new THREE.BufferGeometry();
     roof.setAttribute("position", new THREE.Float32BufferAttribute([
@@ -135,7 +135,7 @@
     // 本体（板壁 0x6b5440／漆喰 0xd8cfbd）と屋根（瓦 0x5c6066／板 0x7d6a52）。色は家ごとに持たせ（instanceColor）、塊ごとに本体と屋根の2回で描く（4.6-06。前は色ごとに4回）
     const C = (h) => new THREE.Color(h), WALL = [C(0x6b5440), C(0xd8cfbd)], ROOF = [C(0x5c6066), C(0x7d6a52)];
     const groups = [
-      { geo: box, mat: lam(0xffffff), col: (h) => WALL[+h.plaster], tf: (h, m) => m.compose(new THREE.Vector3(h.x, h.y, h.z), q(h), new THREE.Vector3(h.w, h.h, h.d)) },
+      { geo: box, mat: new THREE.MeshLambertMaterial({ color: 0xffffff }), col: (h) => WALL[+h.plaster], tf: (h, m) => m.compose(new THREE.Vector3(h.x, h.y, h.z), q(h), new THREE.Vector3(h.w, h.h, h.d)) },
       { geo: roof, mat: lam(0xffffff), col: (h) => ROOF[+h.ita], tf: (h, m) => m.compose(new THREE.Vector3(h.x, h.y + h.h, h.z), q(h), new THREE.Vector3(h.w + 0.4, 0.42 * h.d / 2, h.d + 1.0)) },
     ];
     const qq = new THREE.Quaternion(), YAX = new THREE.Vector3(0, 1, 0), q = (h) => qq.setFromAxisAngle(YAX, h.rot);

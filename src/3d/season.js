@@ -215,6 +215,7 @@
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     // 奥行は書かず、輪郭線用の面の向きの描画にも入れない（4.4-08。2026-11-30）。前は粒ごとに奥行・面の向きの差で輪郭線が付き、灰色の四角い点に見えて、遠くの雪の上では土の粒のようだった
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, sizeAttenuation: true, transparent: true, opacity: 0.9, fog: true, depthWrite: false }));
+    p.onBeforeRender = () => { p.material.size = 0.09 * E.Style.koma; }; // 絵の細かさを下げているとき、粒だけ大きくならないように（karuku.js）
     p.userData.normalMat = new THREE.PointsMaterial({ visible: false }); // style.js の面の向きの描画では描かない
     p.frustumCulled = false; return p;
   }

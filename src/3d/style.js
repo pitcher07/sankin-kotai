@@ -6,7 +6,10 @@
   const E = window.EDO3D;
   let renderer, scene, camera, mode = "model";
   let colorRT, normalRT, quad, post;
-  const LIGHT = !!window.EDO_DEV?.light; // スマホ・タブレット（7.5-01）：面の向きの描画（2 回目の描画）をやめて、輪郭線も雪も奥行きだけから出す。描く回数がほぼ半分になる
+  // 絵の細かさを下げるとき（karuku.js）は、画面の板はそのままで、中で描く絵だけを小さくして引き伸ばす。画面の板の大きさを変えると、GPU の順番待ちが終わるまで 2〜3 秒止まることがあった（7.9-07）
+  let koma = 1, outRT = null, nobasu = null; // koma：画面の板に対する、描く絵の大きさ（1 以下） outRT：色づけを終えた小さな絵 nobasu：引き伸ばして写す材質
+  // 町を 1 コマに 1 回だけ描き、輪郭線も雪も奥行きだけから出す（スマホは 7.5-01、PC は 7.9-07 から）。前は面の向きも描いていた（2 回描く）。くらべる用に、URL の末尾の ,nido で前の描き方になる
+  let ikkai = !/,nido\b/.test(location.hash);
   const normalMat = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }); // 面の裏側も向きを記録する（軒裏などに余分な線が出ないように）
 
   // ---------- 材質の差し替え（Lambert ⇔ Toon） ----------
@@ -37,6 +40,7 @@
     uniform float near, far, washi, lineOn;
     uniform vec3 ink, paper, ai;
     uniform vec3 skyTop, skyLow, hazeCol, tint; uniform float skyStart; uniform vec2 hazeRange; uniform float hazeK; // hazeK：天気の霞の濃さ（0〜1。tenki.js。1 で遠くは霞の色だけ） hazeRange：霞のかかり始めと濃くなりきる距離（m） // 時刻で変わる空・霞・全体の色（timeofday.js）
+    uniform float sonomama; // 1 なら、色を変えずにそのまま写す（見た目「模型」）
     uniform float okuyuki; uniform vec2 tanH; // okuyuki：1 なら、面の向きを奥行きから出す（スマホ・タブレット） tanH：画面の端までの広がり（視野の半分の tan。横・縦）
     uniform float snow; uniform mat3 viewToWorld; // 雪の積もり具合（冬）と、面の向きを世界の向きに直す行列
     varying vec2 vUv;
@@ -52,6 +56,7 @@
     vec3 toSRGB(vec3 c) { return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)); }
     void main() {
       vec4 c4 = texture2D(tColor, vUv); vec3 col = toSRGB(c4.rgb);
+      if (sonomama > 0.5) { gl_FragColor = vec4(col, 1.0); return; }
       bool farBg = c4.a < 0.75; // 遠くの山（backdrop.js。透明度の値 0.5 を目じるしにする）：霞は部品の中で混ぜてあるので、ここではかけない
       float d = linDepth(vUv), raw = texture2D(tDepth, vUv).x;
       // 空＝何も描かれていない所（奥行は消したときの 1.0 のまま）。遠くの山は奥行を書かないので、目じるし（farBg）で空と分ける。
@@ -111,11 +116,18 @@
   const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
   function makeTargets() {
-    const w = renderer.domElement.width, h = renderer.domElement.height;
-    colorRT?.dispose(); normalRT?.dispose();
-    colorRT = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, LIGHT ? THREE.UnsignedIntType : undefined), samples: LIGHT ? 2 : 4 });
-    normalRT = new THREE.WebGLRenderTarget(LIGHT ? 1 : w, LIGHT ? 1 : h);
-    if (post) { post.uniforms.tColor.value = colorRT.texture; post.uniforms.tDepth.value = colorRT.depthTexture; post.uniforms.tNormal.value = normalRT.texture; post.uniforms.resolution.value.set(w, h); post.uniforms.nres.value.set(w, h); }
+    const w = Math.max(1, Math.round(renderer.domElement.width * koma)), h = Math.max(1, Math.round(renderer.domElement.height * koma));
+    colorRT?.dispose(); normalRT?.dispose(); outRT?.dispose(); outRT = koma < 1 ? new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) : null;
+    colorRT = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, ikkai ? THREE.UnsignedIntType : undefined), samples: renderer.getPixelRatio() * koma >= 1.25 ? 2 : 4 }); // 画面の点が細かいときは、ふちのならしは 2 で足りる
+    normalRT = new THREE.WebGLRenderTarget(ikkai ? 1 : w, ikkai ? 1 : h);
+    if (post) { post.uniforms.tColor.value = colorRT.texture; post.uniforms.tDepth.value = colorRT.depthTexture; post.uniforms.tNormal.value = normalRT.texture; post.uniforms.resolution.value.set(w, h); post.uniforms.nres.value.set(w, h); post.uniforms.okuyuki.value = ikkai ? 1 : 0; }
+  }
+
+  // 仕上げ：描いた絵に線と色づけをして画面へ出す（細かさを下げているときは、小さな絵に仕上げてから引き伸ばす）
+  function shiage(S) {
+    renderer.setRenderTarget(outRT); renderer.render(S.quadScene, S.quadCam); S.overlay(colorRT.depthTexture);
+    if (!outRT) return;
+    nobasu.uniforms.map.value = outRT.texture; quad.material = nobasu; renderer.setRenderTarget(null); renderer.render(S.quadScene, S.quadCam); quad.material = post;
   }
 
   E.Style = {
@@ -124,15 +136,19 @@
       renderer = r; scene = s; camera = c;
       post = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false, uniforms: {
         tColor: { value: null }, tNormal: { value: null }, tDepth: { value: null }, resolution: { value: new THREE.Vector2() }, nres: { value: new THREE.Vector2() },
-        okuyuki: { value: LIGHT ? 1 : 0 }, tanH: { value: new THREE.Vector2(1, 1) }, near: { value: c.near }, far: { value: c.far }, washi: { value: 0 }, lineOn: { value: 1 },
+        okuyuki: { value: ikkai ? 1 : 0 }, sonomama: { value: 0 }, tanH: { value: new THREE.Vector2(1, 1) }, near: { value: c.near }, far: { value: c.far }, washi: { value: 0 }, lineOn: { value: 1 },
         ink: { value: new THREE.Color(0x3a332b) }, paper: { value: new THREE.Color(0xefe4c9) }, ai: { value: new THREE.Color(0x34557a) },
         skyTop: { value: new THREE.Color(0x34557a) }, skyLow: { value: new THREE.Color(0xefe4c9) }, hazeCol: { value: new THREE.Color(0xefe4c9) }, tint: { value: new THREE.Color(1, 1, 1) }, skyStart: { value: 0.74 }, snow: { value: 0 }, hazeRange: { value: window.EDO_DATA?.scene ? new THREE.Vector2(600, 2600) : new THREE.Vector2(250, 1100) }, /* 道中の場面は野山を遠くまで見せる */ viewToWorld: { value: new THREE.Matrix3() }, hazeK: { value: 0 },
       } });
+      nobasu = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: "uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }", depthTest: false, depthWrite: false, uniforms: { map: { value: null } } });
       quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false;
       this.quadScene = new THREE.Scene(); this.quadScene.add(quad); this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
       makeTargets();
     },
     resize() { if (post) makeTargets(); },
+    get koma() { return koma; }, set koma(v) { v = Math.min(1, v); if (v !== koma) { koma = v; if (post) makeTargets(); } },
+    get size() { return [colorRT.width, colorRT.height]; }, // 描く絵の大きさ（確かめ用）
+    get ikkai() { return ikkai; }, set ikkai(v) { if (v !== ikkai) { ikkai = v; if (post) makeTargets(); } },
     setMode(m) {
       mode = m; swapMaterials(m !== "model");
       post.uniforms.washi.value = m === "ukiyoe" ? 1 : 0;
@@ -144,7 +160,7 @@
     // 空・霞・全体の色を時刻に合わせる（{ skyTop, skyLow, haze, tint, skyStart }。色は THREE.Color）
     // 色づけのあとに足し描きする（夜の灯り。lights.js）。建物の陰は奥行の画像 depth で隠す
     overlay(depth) {
-      if (!E.Lights || !E.Lights.prepare(depth, renderer.domElement.width, renderer.domElement.height, camera)) return;
+      if (!E.Lights || !E.Lights.prepare(depth, colorRT.width, colorRT.height, camera)) return;
       const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(E.Lights.scene, camera); renderer.autoClear = ac;
     },
     setSnow(v) { if (post) post.uniforms.snow.value = v; },
@@ -154,12 +170,21 @@
     setSky(k) { if (!post) return; const u = post.uniforms; u.skyTop.value.copy(k.skyTop); u.skyLow.value.copy(k.skyLow); u.hazeCol.value.copy(k.haze); u.tint.value.copy(k.tint); u.skyStart.value = k.skyStart; },
     // あとから足した物（歩く人の周りで作り込む建物など）の材質を、今の見た目に合わせる
     adopt(obj) { if (mode !== "model") swapMaterials(true, obj); },
+    // 描き方の下ごしらえ（シェーダー）を、読み込みの札が出ているうちに全部済ませる（main.js が最初の 1 枚の前に呼ぶ。7.9-07）。
+    // 要るようになった瞬間（はじめて鳶・馬になる・細かさを下げる・夜の灯りをともす）に作ると、GPU の順番待ちで 1〜2 秒止まることがあった
+    jumbi() {
+      const kesu = E.NaruKata.jumbi(), rt = renderer.getRenderTarget();
+      renderer.setRenderTarget(colorRT); renderer.compile(scene, camera); renderer.compile(this.quadScene, this.quadCam); if (E.Lights) renderer.compile(E.Lights.scene, camera); // 板に描くとき
+      renderer.setRenderTarget(null); renderer.compile(this.quadScene, this.quadCam); if (E.Lights) renderer.compile(E.Lights.scene, camera); // 画面にじかに描くとき（色の扱いが違うので別に作られる）
+      quad.material = nobasu; renderer.compile(this.quadScene, this.quadCam); quad.material = post;
+      E.NaruTobi.jumbi(renderer); renderer.setRenderTarget(rt); kesu();
+    },
     render() {
-      if (mode === "model") { renderer.render(scene, camera); this.overlay(null); return; }
+      const model = mode === "model"; post.uniforms.sonomama.value = model ? 1 : 0; // 「模型」も、いったん絵の板に描いてから写す（画面の板には、ふちのならしを付けていない。main.js）
       post.uniforms.near.value = camera.near; post.uniforms.far.value = camera.far; // 歩くときは near を変えるので毎回合わせる
       post.uniforms.viewToWorld.value.setFromMatrix4(camera.matrixWorld);
-      if (LIGHT) { const th = Math.tan((camera.fov * Math.PI) / 360); post.uniforms.tanH.value.set(th * camera.aspect, th);
-        renderer.setRenderTarget(colorRT); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(this.quadScene, this.quadCam); this.overlay(colorRT.depthTexture); return; }
+      if (ikkai || model) { const th = Math.tan((camera.fov * Math.PI) / 360); post.uniforms.tanH.value.set(th * camera.aspect, th);
+        renderer.setRenderTarget(colorRT); renderer.render(scene, camera); shiage(this); return; }
       const bg = scene.background, fog = scene.fog;
       renderer.setRenderTarget(colorRT); renderer.render(scene, camera);
       // 面の向きの描画。物ごとに材質を面の向きの材質へ差し替えて、1回で描く。userData.normalMat を持つ物（一部を捨てて描く地面・区画ごとに隠す町の簡略版など）はその材質で。
@@ -176,8 +201,7 @@
       if (l2) camera.layers.enable(2);
       for (let i = 0; i < swapped.length; i += 2) swapped[i].material = swapped[i + 1];
       scene.background = bg; scene.fog = fog;
-      renderer.setRenderTarget(null); renderer.render(this.quadScene, this.quadCam);
-      this.overlay(colorRT.depthTexture);
+      shiage(this);
     },
   };
 })();

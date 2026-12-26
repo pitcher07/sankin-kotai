@@ -152,6 +152,19 @@
     s.connect(f); f.connect(g); g.connect(master); s.start(t);
   }
 
+  // ひづめ・羽ばたき（7.9-04。見物で馬・鳶になるとき）：Godot 版の音（tools/godot/make_sounds.mjs）と同じ式で、はじめて使うときに作る
+  // ひづめ：地面を打つ低い「ドッ」に、ひづめの中の空所が鳴る「ポッ」。橋板は、板の鳴りを長めに。羽ばたき「バサッ」：打ちおろし（低く強い）と、打ち上げ（高く弱い）の空気の音
+  const NARU = {};
+  const obi = (f, Q) => { let a1, a2, b, x1 = 0, x2 = 0, y1 = 0, y2 = 0; const set = (v) => { const w = 2 * Math.PI * Math.min(v, ac.sampleRate * 0.49) / ac.sampleRate, al = Math.sin(w) / (2 * Q), a0 = 1 + al; b = al / a0; a1 = (-2 * Math.cos(w)) / a0; a2 = (1 - al) / a0; };
+    set(f); const run = (x) => { const y = b * x - b * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; run.set = set; return run; };
+  function tsukuru(sec, peak, end, fn) { const SR = ac.sampleRate, n = Math.floor(SR * sec), buf = ac.createBuffer(1, n, SR), x = buf.getChannelData(0); let pk = 0; for (let i = 0; i < n; i++) { x[i] = fn(i / SR, Math.random() * 2 - 1, i, SR); pk = Math.max(pk, Math.abs(x[i])); } for (let i = 0; i < n; i++) x[i] *= (peak / pk) * Math.min(1, (n - i) / (SR * end)); return buf; }
+  const makeHizume = (wood, v) => { const f0 = (wood ? 215 : 150) * (0.94 + v * 0.04), pok = obi((wood ? 760 : 620) * (0.92 + v * 0.055), wood ? 6 : 4), suna = obi(2400, 0.8), e = Math.exp; let ph = 0;
+    return tsukuru(wood ? 0.22 : 0.15, 0.6, 0.01, (t, n, i, SR) => { ph += (f0 * (0.62 + 0.38 * e(-t / 0.02))) / SR; return Math.min(1, t / 0.0015) * (Math.sin(2 * Math.PI * ph) * e(-t / (wood ? 0.040 : 0.026)) * 0.55 + pok(n * e(-t / 0.006)) * (wood ? 2.6 : 2.0) + (wood ? Math.sin(2 * Math.PI * f0 * 2.76 * t) * e(-t / 0.022) * 0.22 : suna(n) * e(-t / 0.030) * 0.10)); }); };
+  const makeHabataki = (v) => { const lo = obi(420 * (0.92 + v * 0.08), 0.9), hi = obi(1700 * (0.94 + v * 0.06), 0.8);
+    return tsukuru(0.34, 0.5, 0.02, (t, n, i) => { const a = t < 0.045 ? Math.pow(t / 0.045, 1.6) : Math.exp(-(t - 0.045) / 0.040), b = 0.40 * Math.exp(-(((t - 0.205) / 0.036) ** 2)); if (i % 32 === 0) lo.set((420 + 380 * Math.min(1, a)) * (0.92 + v * 0.08));
+      return lo(n) * a * 1.5 + hi(n) * (a * 0.55 + b) * (0.72 + 0.28 * Math.sin(2 * Math.PI * (58 + v * 5) * t)); }); };
+  function naraNaru(k, n, make, gain, rate) { const L = NARU[k] || (NARU[k] = Array.from({ length: n }, (_, v) => make(v))), s = ac.createBufferSource(), g = ac.createGain(); s.buffer = L[Math.floor(Math.random() * n)]; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(master); s.start(); }
+
   // ページが隠れたら（別のタブ・アプリに切り替えたら）音を止め、戻ったら再開する
   document.addEventListener("visibilitychange", () => { if (!ac || !on) return; if (document.hidden) ac.suspend(); else ac.resume(); });
 
@@ -187,8 +200,8 @@
       ramp(voices.gain, Math.min(0.22, s.people / 120) * (1 - s.night * 0.8) * hush, 0.8);               // 話し声
       const speak = Math.min(talkers.length, Math.round(s.people / 6));                                   // 人が多いほど、話す人を増やす
       talkers.forEach((t, i) => { if (i < speak && t.next < ac.currentTime + 0.5) phrase(t); });
-      ramp(wind.g.gain, 0.05 + (s.season === "fuyu" ? 0.08 : 0) + s.night * 0.04, 1.5);                  // 風
-      wind.f.frequency.setTargetAtTime(350 + Math.sin(ac.currentTime * 0.3) * 120, ac.currentTime, 1);
+      const hy = this.hayasa || 0; ramp(wind.g.gain, 0.05 + (s.season === "fuyu" ? 0.08 : 0) + s.night * 0.04 + hy * 0.22, hy ? 0.4 : 1.5); // 風（鳶・馬で速く動くほど、耳もとの風を強く）
+      wind.f.frequency.setTargetAtTime(350 + Math.sin(ac.currentTime * 0.3) * 120 + hy * 380, ac.currentTime, hy ? 0.4 : 1);
       ramp(river.g.gain, Math.max(0, 1 - s.water / 30) * 0.12);                                            // 川の水音
       ramp(insects.g.gain, ((s.season === "natsu" || s.season === "aki") ? s.night * 0.025 : 0) * (1 - Math.min(1, ame * 2)), 1); // 虫（雨の夜は鳴かない）
       ramp(rainBed.g.gain, ame > 0.02 ? (0.05 + 0.13 * ame) * 1.6 : 0, 2);                                // 雨（小雨・大雨）
@@ -197,6 +210,9 @@
     },
     // 足軽が1歩進んだ
     footstep(wood) { if (on && ac) step(wood); },
+    hayasa: 0, // 鳶・馬の速さ（0〜1。風の音に使う）
+    hizume(wood, gain, rate) { if (on && ac) naraNaru(wood ? "ita" : "tsuchi", 4, (v) => makeHizume(wood, v), gain, rate); }, // 馬のひづめが着いた
+    habataki(gain, rate) { if (on && ac) naraNaru("ha", 3, makeHabataki, gain, rate); }, // 鳶が翼を打ちおろした
     // 刻が変わったら時の鐘（捨て鐘3つ＋刻の数）
     koku(name, count) {
       if (!on || !ac || name === lastKoku) { lastKoku = name; return; }

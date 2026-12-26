@@ -264,7 +264,7 @@
       root.add(buildHomes(homes, nokaBlender(homes)));
       const yard = [], yardTake = [];
       for (const h of homes) {
-        this.blockRects.push([h.x, h.z, h.rot, h.d + 0.4, h.w + 0.4]); item("農家", "茅葺・寄棟", h.x, h.z, Math.max(h.w, h.d) / 2, 7);
+        this.blockRects.push([h.x, h.z, h.rot, h.d + 0.4, h.w + 0.4]); item("農家", "茅葺・寄棟", h.x, h.z, Math.max(h.w, h.d) / 2, 2.7 + (h.d + 1.8) * 0.62 + 0.4); // 高さは棟まで（buildHomes と同じ式。前は 7m で、本当の屋根より 2〜3m 低かった。7.9-05）
         // 屋敷林：道と反対がわ（家の後ろ）と両脇に数本
         const c = Math.cos(h.rot), s = Math.sin(h.rot), side = h.side;
         for (let k = 0; k < 3 + Math.floor(rnd() * 4); k++) {

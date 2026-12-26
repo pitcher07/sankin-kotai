@@ -38,6 +38,13 @@
   #mapName { position: absolute; right: 12px; top: 202px; width: 200px; text-align: center; pointer-events: none; } /* 町の名は丸い地図の下の縁に（前は地図の中に書いていて、長い名が丸で切れた。7.5-03） */
   #mapName span { display: inline-block; padding: 1px 8px; font: 600 13px/1.6 "Yu Mincho", "Hiragino Mincho ProN", serif; white-space: nowrap; background: rgba(255, 250, 240, 0.94); border: 1px solid var(--line); border-radius: 3px; }
   #mapName span:empty { display: none; }
+  /* 鳶・馬（naru.js。7.9-04）：地図の下のボタン・とまる所の印・一言 */
+  .naruRow { display: flex; gap: 4px; margin: 0 0 4px; } .naruRow button { flex: 1; margin: 0; white-space: nowrap; }
+  #naruBar { position: absolute; right: 12px; top: 236px; width: 200px; display: flex; flex-direction: column; gap: 6px; z-index: 4; } #naruBar[hidden] { display: none; }
+  #naruBar button { margin: 0; background: rgba(255, 250, 240, 0.94); } #naruBar button.usui { opacity: 0.55; }
+  #naruShirushi { position: absolute; left: -9px; top: -15px; width: 0; height: 0; border: 9px solid transparent; border-top: 14px solid var(--accent); border-bottom: none; filter: drop-shadow(0 0 1.5px #fffaf0) drop-shadow(0 0 1.5px #fffaf0); pointer-events: none; z-index: 2; }
+  #naruMsg { position: absolute; left: 50%; top: 40%; transform: translateX(-50%); padding: 5px 14px; font-size: 14px; background: rgba(243, 236, 220, 0.94); border: 1px solid var(--line); border-radius: 4px; pointer-events: none; z-index: 5; white-space: nowrap; }
+  body.tobi #glossary, body.uma #glossary { left: 12px; bottom: 28px; transform: none; max-width: 360px; } /* 用語の札は、鳥・馬の姿に重ならないよう左下に */
   #opHelp { font-size: 12px; color: var(--sub); line-height: 1.6; margin: 4px 0 0; padding: 6px 8px; background: #fffaf0; border: 1px solid var(--line); border-radius: 4px; }
   #opHelp b { color: var(--ink); font-weight: 600; }
   .helpLink { font-size: 12px; color: var(--sub); margin: 4px 0 0; } .helpLink a { color: var(--sub); } .helpLink a:hover { color: var(--accent); }
@@ -97,7 +104,8 @@
   <div class="uiHead"><h1>江戸の町</h1><button id="uiFold" aria-expanded="true">たたむ</button></div>
   <div id="uiBody">
   <p class="lead">日本橋のまわりの江戸の町。尾張屋版の切絵図の町割の上に、町屋・橋・河岸を立ち上げた</p>
-  <button data-view="walk" class="walk">歩く（足軽の目線）</button><br>
+  <button data-view="walk" class="walk">歩く（足軽の目線）</button>
+  <div class="naruRow"><button data-view="tobi">鳶になって飛ぶ</button><button data-view="uma">馬になって走る</button></div><!-- naru.js（7.9-04） -->
   <span id="viewBtns"><button data-view="overview">俯瞰</button>
   <button data-view="nihonbashi">日本橋の上</button>
   <button data-view="echigo">越後屋の前</button>
@@ -111,15 +119,18 @@
   <div><!-- 地図の押しボタンはやめた（8.10-03。右上の小さな地図を押すと大きく開く。M でも） --><button id="sound">音：切</button><button id="glossaryBtn" class="on">用語：入</button><button id="lexiconBtn">用語辞書</button><button id="fullBtn" hidden>全画面</button></div>
   <!-- 操作の説明と重さの数は、いつもは出さない（8.10-04。H・F3 で出す） -->
   <p class="helpLink"><a href="#" id="opHelpBtn">操作の説明（H）</a></p>
-  <div id="opHelp" hidden><b>見物</b>：ドラッグで回す／右ドラッグで動かす／ホイールで近づく・離れる／W・A・S・D・矢印で動く（Shift 速く・Q・E 上下）<br><b>地図</b>：右上の地図を押す（M）。押した所へ飛ぶ。Shift＋押すとそこを歩く<br><b>歩く</b>：「歩く」を押す。画面を押すとマウスで見回せる。W・A・S・D で歩く・Shift で走る・Esc で見回しをやめる<br><b>町の出口・渡し場</b>：札が出たら Enter で進む<br><b>F3</b>：重さの数を出す・消す</div>
+  <div id="opHelp" hidden><b>見物</b>：ドラッグで回す／右ドラッグで動かす／ホイールで近づく・離れる／W・A・S・D・矢印で動く（Shift 速く・E 上へ・Q 下へ）<br><b>地図</b>：右上の地図を押す（M）。押した所へ飛ぶ。Shift＋押すとそこを歩く<br><b>歩く</b>：「歩く」を押す。画面を押すとマウスで見回せる。W・A・S・D で歩く・Shift で走る・Esc で見回しをやめる<br><b>鳶</b>（G）：画面を押すとマウスで向きを変えられる。W・A・S・D で飛ぶ（Shift 速く・E 上へ・Q 下へ）。屋根や木に近づいて印が出たら、Space でとまる。もう一度 Space で飛び立つ。C で見る所を替える<br><b>馬</b>（U）：W で走る・Shift で駆ける・A・D で曲がる・S で後ろへ。C で見る所を替える。G・U をもう一度押すと歩きに戻る<br><b>町の出口・渡し場</b>：札が出たら Enter で進む<br><b>F3</b>：重さの数を出す・消す</div>
   <p class="help" id="stats" hidden>町を組み立て中…</p>
   </div>
 </div>
 <button id="modeBtn">歩く</button><!-- 指で触る画面のときだけ（touch.js・touch.css） -->
+<div id="naruMode"><button data-naru="hito">歩く</button><button data-naru="tobi">鳶</button><button data-naru="uma">馬</button></div><!-- 同上。となりに並べる（naru.js） -->
 <div id="stick"><div class="knob"></div></div>
 <div id="joge"><button data-joge="1">上へ</button><button data-joge="-1">下へ</button></div>
 <canvas id="minimap" width="200" height="200" title="押すと大きな地図を開く（M）"></canvas>
 <div id="mapName"><span></span></div>
+<div id="naruBar" hidden><button id="naruTomaru"></button><button id="naruMi"></button></div><!-- 鳶・馬のときのボタン（naru.js） -->
+<div id="naruShirushi" hidden></div><div id="naruMsg" hidden></div>
 <div id="lexicon" hidden><div class="head"><b>用語辞書</b><input type="search" placeholder="絞り込み（例：木戸、長屋）"><button class="close">閉じる</button></div><div class="body"><div class="list"></div><div class="detail"><p class="hint">用語を押すと説明が出ます。</p></div></div></div>
 <div id="glossary" hidden><div><span class="term"></span><span class="yomi"></span></div><div class="desc"></div><div class="sub"></div></div>
 <div id="travel" hidden><div class="where"></div><div class="msg"></div><div class="hint"></div><button class="go"></button><a class="map" href="dochu.html">道中図へ</a></div>
@@ -202,6 +213,10 @@
 <script src="3d/lights.js"></script>
 <script src="3d/minimap.js"></script>
 <script src="3d/explore.js"></script>
+<script src="3d/naru_kata.js"></script>
+<script src="3d/naru_tobi.js"></script>
+<script src="3d/naru_uma.js"></script>
+<script src="3d/naru.js"></script>
 <script src="3d/panel.js"></script>
 <script src="assets/sounds.js"></script>
 <script src="3d/audio.js"></script>

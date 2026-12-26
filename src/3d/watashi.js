@@ -93,7 +93,7 @@
 
   // 乗っている間の1コマ：舟の上の席へ。舟が出たら「渡っている」、向こう岸に着いたら下りる
   function rideStep() {
-    if (!E.Walk.active) { riding = null; hide(); return; } // 視点を変えたら（歩くのをやめたら）乗るのもやめる
+    if (!E.Walk.foot) { riding = null; hide(); return; } // 視点を変えたら（歩くのをやめたら）乗るのもやめる
     const b = riding.b; follow();
     if (b.dock === null) riding.sailed = true;
     if (riding.sailed && b.dock !== null) { arrive(); return; } // 向こう岸に着いた（向きを変え始める前に下りる）
@@ -112,7 +112,7 @@
       if (!box.querySelector(".back")) { const b = document.createElement("button"); b.className = "back"; b.textContent = "降りる（舟が出る前）"; b.hidden = true; box.append(b); }
       box.querySelector(".go").addEventListener("click", () => board());
       box.querySelector(".back").addEventListener("click", getOff);
-      window.addEventListener("keydown", (e) => { if (e.key === "Enter" && (ask?.kind === "board" || (ask?.kind === "wait" && !pending)) && !riding && E.Walk.active) { e.preventDefault(); e.stopImmediatePropagation(); board(); } }, true);
+      window.addEventListener("keydown", (e) => { if (e.key === "Enter" && (ask?.kind === "board" || (ask?.kind === "wait" && !pending)) && !riding && E.Walk.foot) { e.preventDefault(); e.stopImmediatePropagation(); board(); } }, true);
       return pierList().length;
     },
     // 毎コマ（Walk.update より前）
@@ -133,7 +133,7 @@
         const dt = ((want - Fe.offset - b.t) % T + T) % T; for (const o of F.boats) o.t += dt; E.Boats.update(0); // その渡しの舟を全部同じだけ進める（舟どうしの間合いを崩さない）
         const P = pierList().find((v) => v.F === F && v.bank === 0);
         b.dyaw = 0; riding = { b, P, from: 0, x: 0, z: 0, eye: 0, dyaw: 0, sailed: true }; follow(); show({ kind: "sail", P }); return; } }
-      if (E.Walk.active) { const [x, , z] = E.Walk.position; ask = askAt(x, z); }
+      if (E.Walk.foot) { const [x, , z] = E.Walk.position; ask = askAt(x, z); }
       if (pending && ask?.P !== pending) pending = null; // 渡し場を離れたら、待つのをやめる
       if (pending && ask?.kind === "board") { pending = null; board(); return; } // 待っていた舟が着いた
       // 確認用：URL の末尾の ,board で、桟橋の先で舟が着いていれば乗る（「渡し舟に乗る」を押したのと同じ）

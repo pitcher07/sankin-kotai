@@ -129,10 +129,11 @@
     return m;
   }
   function move(a, dt) {
-    if (a.stand) return 0; // 立ち止まっている人（店先・立ち話）
+    if (a.stand) return kake || a.moto ? tachiYokeru(a, dt) : 0; // 立ち止まっている人（店先・立ち話）。馬が来たら、わきへよける
     if (a.visit) return visitMove(a, dt);
-    if (a.idle > 0) { a.idle -= dt; return 0; }
-    if (rnd() < dt * (a.kind === "dog" ? 0.05 : 0.004)) { a.idle = a.kind === "dog" ? 2 + rnd() * 8 : 2 + rnd() * 5; return 0; } // ときどき立ち止まる
+    const nigeru = !!kake && kakeMae(a.x, a.z); // 走ってくる馬の前にいる（7.9-04）
+    if (a.idle > 0 && !nigeru) { a.idle -= dt; return 0; }
+    if (!nigeru && rnd() < dt * (a.kind === "dog" ? 0.05 : 0.004)) { a.idle = a.kind === "dog" ? 2 + rnd() * 8 : 2 + rnd() * 5; return 0; } // ときどき立ち止まる
     // 前の人をよける：進む先1.8m・横0.7m以内に人（立ち止まっている人・足軽を含む）がいたら、反対の横へよけ、近ければ足をゆるめる
     const p0 = atQ(a.r, a.s); CK.a = a; CK.fx = p0.tx * a.dir; CK.fz = p0.tz * a.dir; CK.dodge = 0; CK.slow = 1;
     near(a.x, a.z, check);
@@ -145,9 +146,9 @@
     // 木戸の近く・出店の近くは、木戸の口（幅3.6m）を通るよう通りの中央へ寄る
     const half = Math.max(0.3, a.r.w / 2 - (a.kind === "dog" ? 0.8 : 1.1));
     let lat = obstLat(px, pz, Math.max(-half, Math.min(half, a.lat + a.dodge)), -tz, tx);
-    lat = offMid(a.r, lat);
+    lat = nigeru ? kakeLat(px, pz, a.latNow, -tz, tx, Math.max(0.3, a.r.w / 2 - 0.35)) : offMid(a.r, lat); const yv = nigeru ? 2.4 : 0.6;
     // 横へずれる速さは毎秒0.6mまで（行き止まりで引き返すときなどに、横へすっ飛ばないように）
-    a.latNow += Math.max(-0.6 * dt, Math.min(0.6 * dt, (lat - a.latNow) * Math.min(1, dt * 1.5)));
+    a.latNow += Math.max(-yv * dt, Math.min(yv * dt, (lat - a.latNow) * Math.min(1, dt * (nigeru ? 6 : 1.5))));
     // 進む向きの左を正として、横にずらした点へ（角で急に横へ飛ばないよう、少し遅れて追う）
     let tx2 = px - tz * a.latNow, tz2 = pz + tx * a.latNow;
     // 橋の区間では、橋板の帯の上を歩く（横のずれは欄干の内側まで）。橋板（bridges.js）はたもとを結ぶまっすぐな帯だが、道の線は橋の途中で曲がっていることがあり、
@@ -161,11 +162,29 @@
     if (!onBr && a.latNow && E.isWaterAt?.(tx2, tz2)) for (const f of [0.5, 0]) { const x = px - tz * a.latNow * f, z = pz + tx * a.latNow * f; if (!E.isWaterAt(x, z) || !f) { tx2 = x; tz2 = z; break; } }
     const ox = a.x, oz = a.z;
     // 目標の点へ。1コマに進めるのは歩く速さの1.5倍まで（角などで目標が飛んでも、早足にならないように）
-    { const dx = tx2 - a.x, dz = tz2 - a.z, d = Math.hypot(dx, dz), mx = a.speed * 1.5 * dt, f = d > mx ? mx / d : 1; a.x += dx * f; a.z += dz * f; }
+    { const dx = tx2 - a.x, dz = tz2 - a.z, d = Math.hypot(dx, dz), mx = (nigeru ? a.speed + 2.4 : a.speed * 1.5) * dt, f = d > mx ? mx / d : 1; a.x += dx * f; a.z += dz * f; }
     const mx = a.x - ox, mz = a.z - oz, m = Math.hypot(mx, mz);
     if (m > 1e-4) { const yaw = Math.atan2(mx, mz); let d = yaw - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); a.yaw += d * Math.min(1, dt * 6); }
     a.y = E.Walk.groundY(a.x, a.z);
     return m;
+  }
+  // ---------- 走ってくる馬をよける（7.9-04。Godot の tools/hito.gd と同じ決まり） ----------
+  // kake：見物で馬になっているとき（naru_uma.js）[馬の前の点 x, z, 前の向き x, z, 前へ何 m までの人がよけるか]。馬の前（左右 KAKE_W m）にいる人は、空いている側へ小走りによける
+  let kake = null; const KAKE_W = 1.45;
+  const kakeMae = (x, z) => { const rx = x - kake[0], rz = z - kake[1], ah = rx * kake[2] + rz * kake[3]; return ah > -2.4 && ah < kake[4] && Math.abs(rx * kake[3] - rz * kake[2]) < KAKE_W; };
+  function kakeLat(x, z, lat, nx, nz, w) { // 歩いている人：道のまん中からの、よける先のずれ
+    const mx = kake[3], mz = -kake[2], c = nx * mx + nz * mz; if (Math.abs(c) < 0.35) return lat; // 道を横切る馬：そのまま
+    const s = (x - kake[0]) * mx + (z - kake[1]) * mz, a = (KAKE_W + 0.1 - s) / c, b = (-KAKE_W - 0.1 - s) / c, oa = Math.abs(a) <= w, ob = Math.abs(b) <= w;
+    return oa && ob ? (Math.abs(a - lat) < Math.abs(b - lat) ? a : b) : oa ? a : ob ? b : s / c < 0 ? -w : w; } // 狭い道：馬の線から遠い側の端まで
+  function tachiYokeru(a, dt) { // 立ち止まっている人：わきへよけて、馬が行ったら元の場所（a.moto）へ戻る
+    const mae = !!kake && kakeMae(a.x, a.z); if (!mae && !a.moto) return 0; if (a.sit || a.veh || a.leader || a.kind === "dog" || a.kite || a.hane) return 0;
+    let tx, tz, sp = 2.4;
+    if (mae) { a.moto = a.moto || [a.x, a.z, a.yaw]; const mx = kake[3], mz = -kake[2], q = (a.x - kake[0]) * mx + (a.z - kake[1]) * mz, g = q >= 0 ? 1 : -1, d1 = g * (KAKE_W + 0.1) - q, d2 = -g * (KAKE_W + 0.1) - q;
+      const d = E.Walk.blockedAt(a.x + mx * d1, a.z + mz * d1) && !E.Walk.blockedAt(a.x + mx * d2, a.z + mz * d2) ? d2 : d1; tx = a.x + mx * d; tz = a.z + mz * d; } // そちらが壁なら、反対側へ
+    else { [tx, tz] = a.moto; sp = 1.1; if ((kake && Math.hypot(tx - kake[0], tz - kake[1]) < 5) || (player && Math.hypot(tx - player.x, tz - player.z) < 1.6)) return 0; } // 馬がまだそばにいる
+    const dx = tx - a.x, dz = tz - a.z, L = Math.hypot(dx, dz), turnTo = (y, k) => { const d = Math.atan2(Math.sin(y - a.yaw), Math.cos(y - a.yaw)); a.yaw += d * Math.min(1, dt * k); return Math.abs(d); };
+    if (L < 0.03) { if (!mae && turnTo(a.moto[2], 5) < 0.03) { [a.x, a.z, a.yaw] = a.moto; a.moto = null; } return 0; }
+    const m = Math.min(L, sp * dt); turnTo(Math.atan2(dx, dz), 8); a.x += (dx / L) * m; a.z += (dz / L) * m; const gy = E.Walk.groundY(a.x, a.z); if (Math.abs(gy - a.y) < 0.6) a.y = gy; return m;
   }
   // 道にかかる橋板（E.bridgeDecks）と、その橋の道の上の区間 [s0, s1]（橋の両端に近い道の点）。道ごとに初めて使うときに調べる（橋は人より先に作られる）
   function decksOf(r) {
@@ -694,6 +713,7 @@
       return hit && hit.term ? hit : null;
     },
     // 足軽が (x, z) に立つと人にぶつかるか（walk.js の当たり判定で使う）
+    setKake(v) { kake = v; }, // 走ってくる馬（naru_uma.js）
     hit(x, z, r) { let h = false; near(x, z, (o) => { if (!h && o.kind !== "dog" && Math.hypot(o.x - x, o.z - z) < r + 0.22) h = true; }); return h; },
     // 時刻に合わせて人通りを変える（昼は全員、朝夕は6割、夜は少し。木戸が閉まる夜四つ以降はほとんど出歩かない）
     setSeason(s) { season = s; },
@@ -729,7 +749,7 @@
       const GR = RANGE + 20, inR = (a) => Math.abs(a.x - fx) < GR && Math.abs(a.z - fz) < GR;
       for (const a of nearList) if (a.rank <= visibleFrac && inR(a) && (!a.season || (a.season === "shogatsu") === (season === "shogatsu")) && !hidden(a)) gridAdd(a);
       for (const a of dogs) if (a.rank <= Math.max(0.3, visibleFrac) && inR(a)) gridAdd(a);
-      player = E.Walk.active ? { x: E.Walk.position[0], z: E.Walk.position[2] } : null;
+      player = E.Walk.foot ? { x: E.Walk.position[0], z: E.Walk.position[2] } : null;
       for (const a of nearList) if (a.veh && a.rank <= visibleFrac && inR(a)) { const fx3 = Math.sin(a.yaw), fz3 = Math.cos(a.yaw); for (const d of [-1.0, -2.0]) gridAdd({ kind: "obj", x: a.x + fx3 * d, z: a.z + fz3 * d, leader: a }); }
       for (const m of MESHES) m.ni = 0;
       const KS = E.Kachi;

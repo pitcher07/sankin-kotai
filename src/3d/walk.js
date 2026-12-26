@@ -1,4 +1,5 @@
 // 一人称で歩く（足軽の目線）。建物・堀にはぶつかり、橋の上は反りに沿って歩く。
+// 鳶になって飛ぶ・馬になって走る（7.9-04）も、ここから naru.js を呼ぶ（kind が "tobi"・"uma"。見回す・キー・指の受けとりと、通れない所の判定は同じもの）
 // 操作：クリックで視点をつかむ（マウスで見回す）／W・A・S・D か矢印で歩く／Shiftで走る／Escで視点を離す。スマホ・タブレットの指の操作は touch.js（setStick・look）
 (function () {
   const E = window.EDO3D, D = window.EDO_DATA;
@@ -92,16 +93,17 @@
   // 通れない所の地図（1m に 1〜2画素）には細い欄干が描けないので、位置から計算する。どの橋も両わきに欄干がある（bridges.js・shuku.js の kobashi・太鼓橋・石橋）
   const railHit = (x, z) => { for (const d of E.bridgeDecks) { const dx = x - d.A[0], dz = z - d.A[1], t = (dx * d.ux + dz * d.uz) / d.L; if (t < 0 || t > 1) continue;
     const s = Math.abs(-dx * d.uz + dz * d.ux); if (s > d.w / 2 - 0.15 && s < d.w / 2 + 0.1) return true; } return false; };
+  let rad = RADIUS, nohito = false; // 当たりの半径（馬は太い）・人に当たらずに動く
   const blocked = (x, z) => {
     if (blockedAt(x, z)) return true;
     for (const s of stops()) { const dx = x - s.g[0], dz = z - s.g[1]; if (dx * s.u[0] + dz * s.u[1] > -1.5 && Math.hypot(dx, dz) < s.r) return true; }
-    if (active && !TEST.noPeople && E.People && E.People.hit(x, z, RADIUS)) return true; // 通りの人にもぶつかる（確かめの歩き walktest.js では、人は数えない）
+    if (active && !TEST.noPeople && !nohito && E.People && E.People.hit(x, z, rad)) return true; // 通りの人にもぶつかる（確かめの歩き walktest.js では、人は数えない）
     if (E.Season?.current === "hina") for (const [cx, cz, rot] of HINA) { // 雛市の出店（3m×2m）
       const dx = x - cx, dz = z - cz, c = Math.cos(rot), s = Math.sin(rot), lx = dx * c - dz * s, lz = dx * s + dz * c;
-      if (Math.abs(lx) < 1.5 + RADIUS && Math.abs(lz) < 1.0 + RADIUS) return true;
+      if (Math.abs(lx) < 1.5 + rad && Math.abs(lz) < 1.0 + rad) return true;
     }
-    for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; if (blockedAt(x + Math.cos(a) * RADIUS, z + Math.sin(a) * RADIUS)) return true; }
-    for (let k = 0; k <= 8; k++) { const a = (k * Math.PI) / 4, r = k === 8 ? 0 : RADIUS; if (railHit(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; } // 橋の欄干
+    for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; if (blockedAt(x + Math.cos(a) * rad, z + Math.sin(a) * rad)) return true; }
+    for (let k = 0; k <= 8; k++) { const a = (k * Math.PI) / 4, r = k === 8 ? 0 : rad; if (railHit(x + Math.cos(a) * r, z + Math.sin(a) * r)) return true; } // 橋の欄干
     return false;
   };
 
@@ -140,7 +142,8 @@
   let yaw = 0, pitch = 0, pos = [0, 0], y = 0, bob = 0, amp = 0, lastTown = "";
   const keys = new Set(); let stick = null; // stick：指のスティックの倒し具合 { f：前後, s：左右, run }（touch.js）
   const TEST = { noPeople: false }; // 確かめの歩き（src/3d/walktest.js。4.6-05）
-  const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r" };
+  const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", KeyE: "u", KeyQ: "d" }; // u・d：鳶のときの上へ・下へ
+  let kind = "hito", joge = 0, kata = 0, lastLook = -1e9; // kind：hito 人・uma 馬・tobi 鳶。joge：指の「上へ」「下へ」。kata：目の左右の傾き
 
   function onKey(e) {
     if (!active) return;
@@ -154,16 +157,55 @@
     if (locked) { mx = e.movementX; my = e.movementY; }
     else if (drag) { mx = e.clientX - drag[0]; my = e.clientY - drag[1]; drag = [e.clientX, e.clientY]; }
     else return;
+    if (mx || my) lastLook = performance.now();
     yaw -= mx * 0.0022; pitch = Math.max(-1.2, Math.min(1.2, pitch - my * 0.0022));
   }
 
   // 縦に長い画面（スマホ）では、横に見える幅が狭くなりすぎないように、縦の視野を広げる（7.5-01。PC の横長の画面では前と同じ）
   const fovOf = (base, side) => { const a = camera.aspect || 1; return Math.max(base, Math.min(84, (2 * Math.atan(Math.tan((side * Math.PI) / 360) / a) * 180) / Math.PI)); };
+  // 押しているキー・指のスティックを、前後 f・左右 s・上下 u（どれも -1〜1）・速く run に
+  function input() { let f = (keys.has("f") ? 1 : 0) - (keys.has("b") ? 1 : 0), s = (keys.has("r") ? 1 : 0) - (keys.has("l") ? 1 : 0), run = keys.has("run"); const u = Math.max(-1, Math.min(1, (keys.has("u") ? 1 : 0) - (keys.has("d") ? 1 : 0) + joge));
+    if (!f && !s && stick) { f = stick.f; s = stick.s; run = stick.run; } return { f, s, u, run }; }
+  // (dx, dz) だけ進む。ぶつかったら、壁に沿って滑らせる
+  function go(dx, dz) {
+    const nx = pos[0] + dx, nz = pos[1] + dz;
+    if (!blocked(nx, nz)) pos = [nx, nz];
+    else if (!blocked(nx, pos[1])) pos = [nx, pos[1]];
+    else if (!blocked(pos[0], nz)) pos = [pos[0], nz];
+    else { // 角に引っかかったら、進む向きを少しずつ左右に振って抜けられる向きを探す
+      for (const r of [0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) { const c = Math.cos(r), sn = Math.sin(r), rx = dx * c - dz * sn, rz = dx * sn + dz * c;
+        if (!blocked(pos[0] + rx, pos[1] + rz)) { pos = [pos[0] + rx, pos[1] + rz]; break; } }
+    }
+  }
+  // 鳶・馬（naru_tobi.js・naru_uma.js）に渡す持ち物
+  const KIT = {
+    get camera() { return camera; }, input, get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get kata() { return kata; }, set kata(v) { kata = v; },
+    get pos() { return pos; }, set pos(v) { pos = v; }, get y() { return y; }, set y(v) { y = v; },
+    miteiru: () => !!lookFinger || performance.now() - lastLook < 1200, // 自分で見回しているか
+    // 太さ r で進む。はじめから壁や人に近すぎるとき（馬になったとたんなど）は、抜け出せるように、人の幅で・人には当たらずに動く
+    move(dx, dz, r) { rad = r; if (blocked(...pos)) { rad = RADIUS; nohito = true; } go(dx, dz); rad = RADIUS; nohito = false; },
+    fov(base, side) { const v = fovOf(base, side); if (Math.abs(v - camera.fov) > 0.05) { camera.fov = v; camera.updateProjectionMatrix(); } },
+    near(v) { v = v || (active ? 0.1 : 0.3); if (camera.near !== v) { camera.near = v; camera.updateProjectionMatrix(); } },
+  };
+  let lookFinger = false;
+
   E.Walk = {
+    get kind() { return kind; },
+    get foot() { return active && kind !== "tobi"; }, // 地面にいるか（歩く・馬）。町の出口・渡し場・川越しの案内と、人よけに使う
+    kit: KIT, onBridge: (x, z) => onBridge(x, z),
+    setUp(u) { joge = active ? u : 0; }, setLooking(v) { lookFinger = v; },
+    // 歩いている人が馬になる・馬が人に戻る（その場で）
+    kawaru(k) { if (!active || kind === "tobi" || k === "tobi") return false; kind = k; pitch = 0; kata = 0; this.fitView(); E.Naru?.hajime(k); this.updateHud(true); return true; },
+    // 鳶になる。eye：目の場所 [x, y, z]・yw・pt：向き・lift：地面から飛び立つ
+    tobu(eye, yw, pt, lift) {
+      if (document.activeElement?.blur) document.activeElement.blur();
+      active = true; kind = "tobi"; controls.enabled = false; keys.clear(); stick = null; joge = 0; kata = 0; yaw = yw; pitch = Math.max(-1.2, Math.min(1.2, pt)); pos = [eye[0], eye[2]]; y = eye[1];
+      camera.position.set(...eye); camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0); this.fitView(); E.Naru.hajime("tobi", { eye: camera.position, lift }); lastTown = ""; this.updateHud(true);
+    },
     // 画面の大きさが変わったとき（main.js の resize）
     fitView() { if (!camera) return; camera.fov = active ? fovOf(62, 48) : fovOf(50, 38); camera.updateProjectionMatrix(); },
     setStick(f, s, run) { stick = active && (f || s) ? { f, s, run } : null; },
-    look(dx, dy) { if (!active) return; yaw -= dx; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy)); },
+    look(dx, dy) { if (!active) return; lastLook = performance.now(); yaw -= dx; pitch = Math.max(-1.2, Math.min(1.2, pitch - dy)); },
     get active() { return active; },
     get position() { return [pos[0], y, pos[1]]; },
     blockedAt: (x, z) => blockedAt(x, z), // 通れない所の地図を引く（確かめ用。2026-12-01）
@@ -183,9 +225,10 @@
       document.addEventListener("pointerlockchange", () => { locked = document.pointerLockElement === dom; this.updateHud(true); });
     },
     // 立つ場所 p=[x,z] と向き dir=[dx,dz]（省略時は今のカメラの向き）
-    enter(p, dir) {
+    // k：hito 人・uma 馬。なければ、今が馬なら馬のまま
+    enter(p, dir, k = kind === "uma" ? "uma" : "hito") {
       if (blocked(p[0], p[1])) return false;
-      active = true; controls.enabled = false; keys.clear(); stick = null;
+      const mae = active ? kind : ""; active = true; kind = k; joge = 0; kata = 0; if (k !== mae && k !== "hito") E.Naru?.hajime(k); controls.enabled = false; keys.clear(); stick = null;
       pos = [p[0], p[1]]; y = groundY(...pos);
       const fwd = dir || (() => { const v = new THREE.Vector3(); camera.getWorldDirection(v); return [v.x, v.z]; })();
       yaw = Math.atan2(-fwd[0], -fwd[1]); pitch = 0;
@@ -196,7 +239,7 @@
     },
     exit() {
       if (!active) return;
-      active = false; keys.clear(); stick = null;
+      active = false; kind = "hito"; joge = 0; kata = 0; keys.clear(); stick = null;
       if (document.pointerLockElement === dom) document.exitPointerLock();
       camera.near = 0.3; this.fitView();
       // 見ていた方向の20m先を、回転の中心にして戻す
@@ -215,7 +258,8 @@
       lastTown = town; hud.hidden = false;
       hud.querySelector(".town").textContent = town ? town + " 付近" : "";
       hud.querySelector(".hint").textContent = E.Touch?.on ? E.Touch.hint() : locked
-        ? "W・A・S・D／矢印：歩く　Shift：走る　Esc：視点を離す"
+        ? { hito: "W・A・S・D／矢印：歩く　Shift：走る　G：鳶になる　U：馬になる　Esc：視点を離す", tobi: "W・A・S・D：飛ぶ　E・Q：上へ・下へ　Shift：速く　Space：とまる　C：見る所　G：歩く　U：馬になる　Esc：視点を離す",
+            uma: "W：走る　Shift：駆ける　A・D：曲がる　S：後ろへ　C：見る所　U：歩く　G：鳶になる　Esc：視点を離す" }[kind]
         : "画面をクリックすると、マウスで見回せます";
     },
     update(dt) {
@@ -225,23 +269,14 @@
       // 渡し舟に乗っているとき（watashi.js）：舟の横木に腰掛けた目の高さ。舟が向きを変えた分だけ、見ている向きも回す
       const fr = E.Watashi?.riding; if (fr) { keys.clear(); yaw += fr.dyaw; fr.dyaw = 0; pos = [fr.x, fr.z]; y = fr.eye - EYE; camera.position.set(fr.x, fr.eye, fr.z); camera.rotation.set(pitch, yaw, 0); this.updateHud(false); return; }
       const rd = E.Kachi?.riding; if (rd) { keys.clear(); pos = [rd.x, rd.z]; y = rd.eye - EYE; camera.position.set(rd.x, rd.eye, rd.z); camera.rotation.set(pitch, yaw, 0); this.updateHud(false); return; }
-      let f = (keys.has("f") ? 1 : 0) - (keys.has("b") ? 1 : 0), s = (keys.has("r") ? 1 : 0) - (keys.has("l") ? 1 : 0), run = keys.has("run"), k = 1;
-      if (!f && !s && stick) { f = stick.f; s = stick.s; run = stick.run; k = Math.min(1, Math.hypot(f, s)); } // 指のスティック：倒し具合で足どりが変わる
+      if (kind !== "hito") { E.Naru.ugoku(kind, Math.max(dt, 1e-4)); /* 開いた最初のコマは 0 秒のことがある（0 で割らない） */ this.updateHud(false); return; }
+      const { f, s, run } = input(), k = f || s ? Math.min(1, Math.hypot(f, s)) : 1; // 指のスティック：倒し具合で足どりが変わる
       let moved = 0;
       if (f || s) {
         const sp = (run ? RUN : SPEED) * k * dt / Math.hypot(f, s);
         const sinY = Math.sin(yaw), cosY = Math.cos(yaw);
         const dx = (-sinY * f + cosY * s) * sp, dz = (-cosY * f - sinY * s) * sp;
-        // ぶつかったら、壁に沿って滑らせる
-        const nx = pos[0] + dx, nz = pos[1] + dz;
-        if (!blocked(nx, nz)) pos = [nx, nz];
-        else if (!blocked(nx, pos[1])) pos = [nx, pos[1]];
-        else if (!blocked(pos[0], nz)) pos = [pos[0], nz];
-        else { // 角に引っかかったら、進む向きを少しずつ左右に振って抜けられる向きを探す
-          for (const r of [0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) { const c = Math.cos(r), sn = Math.sin(r), rx = dx * c - dz * sn, rz = dx * sn + dz * c;
-            if (!blocked(pos[0] + rx, pos[1] + rz)) { pos = [pos[0] + rx, pos[1] + rz]; break; } }
-        }
-        moved = Math.hypot(dx, dz);
+        go(dx, dz); moved = Math.hypot(dx, dz);
       }
       // 足もとの高さはなめらかに追う（橋のたもとの段差で視点が跳ねないように）。
       // ただし足もとより 0.12m を超えて低くはしない（急な石段を走って上ると、追いつかずに目の高さが 0.3m ほど沈み、段が目の前に迫って見えたため）

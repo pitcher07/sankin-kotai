@@ -1,14 +1,14 @@
 // 見て回る（4.6-02。2026-11-22 ユーザーの要望「町全体を俯瞰で見つつ、町の中を見て回る道具」）。
 // ・右上の小さな地図を押す（または M キー）：場面全体の地図を、小さな地図の所から広げて大きく出す（8.10-03。前は「地図（M）」の押しボタン）。押した所へ、斜め上からの視点で飛ぶ。Shift を押しながらなら、そこに立って歩き出す
 // ・H：操作の説明を出す・消す。F3：重さの数を出す・消す（8.10-04。いつもは出さない。確かめ用の ,lite・,tri・,stats のときは出す）
-// ・俯瞰（歩いていないとき）：W・A・S・D／矢印で視点を前後左右に動かす（見ている向きのまま、地面と平行に）。Shift で速く、Q・E で上・下
+// ・俯瞰（歩いていないとき）：W・A・S・D／矢印で視点を前後左右に動かす（見ている向きのまま、地面と平行に）。Shift で速く、E・Q で上・下
 //   スマホ・タブレットでは、左下の丸と「上へ」「下へ」で同じ動きをする（touch.js から setStick・setUp。2026-12-26）
 // 地図の下地は、右上の小さな地図（minimap.js）と同じもの（区画・堀川・道・橋）を使う
 (function () {
   const E = window.EDO3D;
   let camera, controls, onWalk, aruku = false, box, cv, ctx, base, scale = 1, ox = 0, oy = 0;
   const keys = new Set(), yubi = { f: 0, r: 0, u: 0, fast: false }; // yubi：指の丸の倒し具合（前・右。長さは 1 まで）と、上へ（1）・下へ（-1）
-  const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", KeyQ: "u", KeyE: "d" };
+  const KEYMAP = { KeyW: "f", ArrowUp: "f", KeyS: "b", ArrowDown: "b", KeyA: "l", ArrowLeft: "l", KeyD: "r", ArrowRight: "r", KeyE: "u", KeyQ: "d" }; // 上へ・下へは、鳶・Godot 版と同じ向き（7.9-04。前は逆だった）
 
   // 印 p のそばで、ほかと重ならない札の置き場所 [x, y, 幅, 高さ] をさがす（Godot の chizu.gd の _okidokoro と同じ順）。なければ null
   function place([px, py], [w, h], used, W, H) {
@@ -46,10 +46,13 @@
     const r = cv.getBoundingClientRect(), mx = ((e.clientX - r.left) / r.width) * parseFloat(cv.style.width), my = ((e.clientY - r.top) / r.height) * parseFloat(cv.style.height), B = E.bounds, PPM = E.Minimap.PPM;
     const x = (mx - ox) / scale / PPM + B.minX, z = (my - oy) / scale / PPM + B.minZ;
     if (x < B.minX || x > B.maxX || z < B.minZ || z > B.maxZ) return;
-    box.hidden = true;
+    box.hidden = true; if (E.Walk.active && E.Walk.kind === "tobi" && !e.shiftKey && !(E.Touch?.on && aruku)) { E.Glossary.hide(); tobuTo(x, z); return; } // 鳶のときは、鳶のまま、押した所の手前の空へ
     if ((e.shiftKey || (E.Touch?.on && aruku)) && onWalk([x, z]) !== false) return; // そばに立てる所がなければ、飛ぶ
     flyTo(x, z);
   }
+  const mukou = () => { const d = new THREE.Vector3(); camera.getWorldDirection(d); d.y = 0; if (d.lengthSq() < 1e-6) d.set(0, 0, -1); return d.normalize(); };
+  // 鳶になって、(x, z) の 70m 手前・高さ 45m の空から、そこを見る（向きは今のまま。d で向きを決める）
+  function tobuTo(x, z, d = mukou()) { E.Walk.tobu([x - d.x * 70, E.elevLocal(x, z) + 45, z - d.z * 70], Math.atan2(-d.x, -d.z), -0.5); }
   function flyTo(x, z) {
     E.Glossary.hide(); // 歩いていたときの札を残さない
     // 斜め上から：今の見る向きを保って、押した所を 70m 手前・高さ 45m から見る
@@ -62,7 +65,7 @@
   E.Explore = {
     setStick(f, r, fast) { yubi.f = f; yubi.r = r; yubi.fast = fast; },
     setUp(u) { yubi.u = u; },
-    flyTo, // 歩くのをやめて、その所を斜め上から見る（指の「見物に戻る」。touch.js）
+    tobuTo, flyTo, // 歩くのをやめて、その所を斜め上から見る（指の「見物に戻る」。touch.js）
     init(cam, ctl, walkAt) {
       camera = cam; controls = ctl; onWalk = walkAt;
       box = document.getElementById("bigmap"); cv = box.querySelector("canvas"); ctx = cv.getContext("2d");
@@ -71,7 +74,7 @@
       const setAruku = (v) => { aruku = v; box.querySelectorAll("[data-map]").forEach((b) => b.classList.toggle("on", (b.dataset.map === "aruku") === v)); };
       box.querySelectorAll("[data-map]").forEach((b) => b.addEventListener("click", () => setAruku(b.dataset.map === "aruku")));
       const open = () => { base = E.Minimap.base(); const s = Math.min((window.innerWidth * 0.94 - 14) / base.width, (window.innerHeight * 0.96 - (!E.Touch?.on ? 78 : window.EDO_DEV.small && !window.EDO_DEV.tate ? 62 : 108)) / base.height), w = Math.round(base.width * s), h = Math.round(base.height * s), dpr = Math.min(2, window.devicePixelRatio || 1); // 画面の縦と横の両方に収まるいちばん大きな形（前は、横に長い町でも縦の長さに合わせていて小さかった。7.5-03）
-        cv.style.width = w + "px"; cv.style.height = h + "px"; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); box.querySelector("b").textContent = window.EDO_DATA?.scene?.title || "江戸の町"; box.hidden = false; setAruku(E.Walk.active); draw();
+        cv.style.width = w + "px"; cv.style.height = h + "px"; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); box.querySelector("b").textContent = window.EDO_DATA?.scene?.title || "江戸の町"; box.hidden = false; setAruku(E.Walk.foot); draw();
         if (document.pointerLockElement) document.exitPointerLock(); // 歩いていて見回しているときは、マウスを放して地図を押せるように
         // 右上の小さな地図の所から、広げながらまん中へ（0.2 秒）
         const m = mini.getBoundingClientRect(), b = box.getBoundingClientRect(), dx = m.left + m.width / 2 - (b.left + b.width / 2), dy = m.top + m.height / 2 - (b.top + b.height / 2), k = m.width / Math.max(b.width, b.height);

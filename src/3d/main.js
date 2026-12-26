@@ -4,10 +4,10 @@
   const SC = D.scene; // 宿場・道中の場面のとき（data/scenes/）。江戸の町のときは undefined
   const view = document.getElementById("view");
 
-  const LIGHT = E.Karuku.light; // スマホ・タブレット（karuku.js。7.5-01）
-  const renderer = new THREE.WebGLRenderer({ antialias: !LIGHT, preserveDrawingBuffer: !LIGHT, powerPreference: LIGHT ? "high-performance" : "default" });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+  // ふちのならし（antialias）は、町を描く絵の板だけに付ける（style.js）。画面の板にも付けると、写すだけの所で 2 重に手間がかかる（7.9-07）
   // 画面の細かさ：高解像度の画面では2倍まで。URLの末尾に ,lq で1倍（軽くしたいとき）
-  renderer.setPixelRatio(E.Karuku.first()); // スマホ・タブレットでは 1.5 から始めて、速さを見て加減する
+  renderer.setPixelRatio(E.Karuku.first()); // スマホ・タブレットは 1.5、PC は画面の細かさから始めて、速さを見て加減する（karuku.js）
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;
   renderer.info.autoReset = false; // 1コマの描画（影・面の向き・色の3回）をまとめて数える（下の loop で毎コマ reset）
@@ -38,7 +38,10 @@
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   Object.assign(sun.shadow.camera, { left: -150, right: 150, top: 150, bottom: -150, near: 10, far: 1000 });
   scene.add(sun, sun.target);
-  const followSun = () => { const c = E.Walk.active ? camera.position : controls.target; sun.target.position.copy(c); sun.position.copy(c).add(SUN_DIR); };
+  // 今見ている所（影・近くの家の作り込み・人を描くまわりの中心）。歩く・馬は足もと、見物は回転の中心、鳶は目の先の地面（高いほど先。90m まで）、とまりに降りるときは降りる先
+  const FOCUS = new THREE.Vector3(), focus = () => { if (!E.Walk.active) return controls.target; if (E.Walk.kind !== "tobi") return camera.position; if (E.NaruTobi.saki) return E.NaruTobi.saki;
+    const p = camera.position, h = Math.max(0, p.y - E.elevLocal(p.x, p.z)), d = Math.max(3, Math.min(90, h * 1.3)); camera.getWorldDirection(FOCUS); const l = Math.hypot(FOCUS.x, FOCUS.z) || 1, x = p.x + (FOCUS.x / l) * d, z = p.z + (FOCUS.z / l) * d; return FOCUS.set(x, E.elevLocal(x, z), z); };
+  const followSun = () => { const c = focus(); sun.target.position.copy(c); sun.position.copy(c).add(SUN_DIR); };
 
   E.scene = scene; E.renderer = renderer; E.camera = camera; E.controls = controls; // 確認用（開発者ツール・重さを測る道具 tools/perftest.mjs から触れるように）
   // 組み立ての段階ごとの時間（秒。読み込みの始めから）。重さを測る道具（tools/perftest.mjs）が読む
@@ -94,14 +97,15 @@
     imagawa: () => look(IM.mid, IM.top + EYE, NB.mid), // 今川橋の上から日本橋の方向を見る
   };
   let ovPos = null; // 「俯瞰」を開いたときの目の位置（指の「歩く」で、まだ動かしていないかを見る）
+  const markOn = (name) => document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
   function setView(name) {
-    if (name === "walk") return startWalk();
+    if (name === "walk") return naru.hito(); if (name === "tobi" || name === "uma") return naru[name]();
     E.Walk.exit();
     const v = VIEWS[name]();
     camera.position.set(...v.pos); controls.target.set(...v.target); controls.update(); ovPos = name === "overview" ? camera.position.clone() : null;
     document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
   }
-  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+  document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { setView(b.dataset.view); b.blur(); }));
   // ---------- 歩く（足軽の目線）----------
   E.Walk.init(camera, renderer.domElement, controls, document.getElementById("walkhud")); mark("歩ける所");
   E.Travel.init(document.getElementById("travel")); // 町の出口で前後の町へ移る案内（4.5-02）
@@ -133,15 +137,36 @@
     for (let r = 0; r <= 24; r += 1) for (const s of r ? [1, -1] : [1]) if (E.Walk.enter([best.q[0] + u[0] * r * s, best.q[1] + u[1] * r * s], u)) return true;
     return walkNear(best.q) || walkNear(p);
   }
-  function startWalk() {
+  function startWalk(k) {
     const p = [camera.position.x, camera.position.z];
     const low = camera.position.y - E.Walk.groundY(...p) < 30;
     if (!(low && walkNear(p))) {
       const v = VIEWS[SC ? SC.start : "echigo"]();
       E.Walk.enter([v.pos[0], v.pos[2]], [v.target[0] - v.pos[0], v.target[2] - v.pos[2]]);
     }
-    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === "walk"));
+    if (k === "uma") E.Walk.kawaru("uma"); markOn(k === "uma" ? "uma" : "walk");
   }
+  // ---------- 鳶になって飛ぶ・馬になって走る（naru.js。7.9-04） ----------
+  // 見物で開いたままの「俯瞰」を、まだ動かしていないか（動かしていなければ、場面の始めの所から）
+  const mada = () => ovPos && camera.position.distanceTo(ovPos) < 1;
+  // 地面のもの k（hito・uma）になる：歩いている・馬ならその場で、鳶なら真下の近くの道へ降りて、見物なら「歩く」と同じ所から
+  function chijo(k) {
+    if (E.Walk.foot) { if (E.Walk.kind !== k) E.Walk.kawaru(k); markOn(k === "uma" ? "uma" : "walk"); return; }
+    if (E.Walk.active) { const p = E.NaruTobi.tori, q = [p.x, p.z]; E.Glossary.hide(); if (!walkRoad(q)) return startWalk(k); if (k === "uma") E.Walk.kawaru("uma"); markOn(k === "uma" ? "uma" : "walk"); return; }
+    if (E.Touch.on) { E.Glossary.hide(); const t = controls.target; if (camera.position.distanceTo(t) < 160 && !mada() && walkRoad([t.x, t.z])) { if (k === "uma") E.Walk.kawaru("uma"); markOn(k === "uma" ? "uma" : "walk"); return; } } // 近くまで寄って見ているとき（見る点から 160m 内）は、見ている所のそばから
+    startWalk(k);
+  }
+  const naru = { hito: () => chijo("hito"), uma: () => chijo("uma"),
+    // 鳶になる：地面にいれば、そこから飛び立つ。見物なら、低い目（地面から 60m まで）はその場から、高い目は見ている所の手前の空（高さ 45m）から
+    tobi() {
+      E.Glossary.hide(); const p = camera.position, dir = camera.getWorldDirection(new THREE.Vector3());
+      if (E.Walk.active) { if (E.Walk.kind !== "tobi") E.Walk.tobu([p.x, E.Walk.position[1] + 1.45, p.z], Math.atan2(-dir.x, -dir.z), 0.12, true); }
+      else if (mada()) { const v = VIEWS[SC ? SC.start : "echigo"](), dx = v.target[0] - v.pos[0], dz = v.target[2] - v.pos[2], l = Math.hypot(dx, dz) || 1; E.Explore.tobuTo(v.pos[0], v.pos[2], { x: dx / l, z: dz / l }); }
+      else if (p.y - E.elevLocal(p.x, p.z) < 60) E.Walk.tobu([p.x, p.y, p.z], Math.atan2(-dir.x, -dir.z), Math.asin(Math.max(-1, Math.min(1, dir.y))));
+      else E.Explore.tobuTo(controls.target.x, controls.target.z);
+      markOn("tobi");
+    } };
+  E.Naru.init(E.Walk.kit, naru);
 
   // 見て回る（地図で飛ぶ・俯瞰を W・A・S・D で動かす。explore.js。4.6-02）
   E.Explore.init(camera, controls, (p) => { if (!(E.Touch.on ? walkRoad(p) : walkNear(p))) return false; document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === "walk")); return true; });
@@ -159,12 +184,13 @@
   const [hv, hs] = location.hash.slice(1).split(",");
   // #walk で開いたときは、場面の始めの視点（江戸の町は越後屋の前）から歩き始める（読み込み直後のカメラは原点の地面の近くにあり、
   // startWalk が「今の場所から歩く」と判定して、場面の原点から歩き始めていた。2026-11-19 に直した）
-  if (hv === "walk") { const v = VIEWS[SC ? SC.start : "echigo"](); camera.position.set(...v.pos); controls.target.set(...v.target); controls.update(); }
-  setView(hv in VIEWS || hv === "walk" ? hv : "overview");
+  if (hv === "walk" || hv === "uma") { const v = VIEWS[SC ? SC.start : "echigo"](); camera.position.set(...v.pos); controls.target.set(...v.target); controls.update(); }
+  if (hv === "tobi") setView("overview");
+  setView(hv in VIEWS || ["walk", "tobi", "uma"].includes(hv) ? hv : "overview"); // #tobi・#uma で、鳶・馬から始める
   // 確認用：#cam=x_y_z_tx_ty_tz で任意の視点
   // 確認用：#walkat=x_z_向きx_向きz でその場所から歩き始める
   // 前後の町から移ってきたとき：#enter=kamigata（上方の出口から入る）／edo
-  if (hv.startsWith("enter=")) { if (!E.Travel.enter(hv.slice(6))) startWalk(); document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === "walk")); }
+  if (hv.startsWith("enter=")) { let uma = false; try { uma = sessionStorage.getItem("edo3d.uma") === "1"; sessionStorage.removeItem("edo3d.uma"); } catch { /* 覚えられない環境 */ } if (!E.Travel.enter(hv.slice(6))) startWalk(); if (uma) E.Walk.kawaru("uma"); markOn(uma ? "uma" : "walk"); } // 馬で前の町を出たら、馬のまま入る（travel.js）
   if (hv.startsWith("walkat=")) { const v = hv.slice(7).split("_").map(Number); E.Walk.enter([v[0], v[1]], [v[2], v[3]]); }
   if (hv.startsWith("cam=")) { const v = hv.slice(4).split("_").map(Number); camera.position.set(v[0], v[1], v[2]); controls.target.set(v[3], v[4], v[5]); controls.update(); }
   // 確認用：#視点,walkfrom で、その視点を開いたあと「歩く」を押したのと同じにする（どこから歩き始めるかを撮るため）
@@ -174,7 +200,7 @@
 
   // ---------- 見た目（模型／輪郭／浮世絵） ----------
   mark("季節・灯り");
-  { const f = E.Walk.active ? camera.position : controls.target; E.Town.prime(f.x, f.z); mark("町（見始める所のまわり）"); } // 町の塊：見始める所のまわりだけ先に作る。残りは毎コマ少しずつ（town.js。4.6-03）
+  { const f = focus(); E.Town.prime(f.x, f.z); mark("町（見始める所のまわり）"); } // 町の塊：見始める所のまわりだけ先に作る。残りは毎コマ少しずつ（town.js。4.6-03）
   E.Style.init(renderer, scene, camera);
   function setStyle(m) {
     E.Style.setMode(m);
@@ -228,10 +254,9 @@
   // ---------- 指の操作（touch.js。7.5-01） ----------
   E.Touch.init(renderer.domElement, {
     tapAt(x, y) { setMouse({ clientX: x, clientY: y }); ray.setFromCamera(mouse, camera); mouse.set(9, 9); E.Glossary.tap(ray.ray.origin, ray.ray.direction); },
-    // 近くまで寄って見ているとき（見る点から 160m 内）は、見ている所のそばから。離れて町の全部を見ているときと、「俯瞰」を開いてまだ動かしていないときは、場面の始めの所から
-    walk() { E.Glossary.hide(); const t = controls.target, d = camera.position.distanceTo(t), still = ovPos && camera.position.distanceTo(ovPos) < 1;
-      if (d < 160 && !still && walkRoad([t.x, t.z])) document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === "walk")); else startWalk(); },
-    leave() { const p = camera.position; E.Glossary.hide(); E.Explore.flyTo(p.x, p.z); },
+    // 歩き始める所は、上の chijo（近くまで寄って見ているときは見ている所のそば、離れて見ているとき・「俯瞰」を開いたままのときは場面の始めの所）
+    walk() { naru.hito(); },
+    leave() { const p = camera.position, d = focus(); E.Glossary.hide(); if (E.Walk.kind === "tobi" && p.y - d.y > 20) { const t = d.clone(); E.Walk.exit(); controls.target.copy(t); controls.update(); markOn(""); } else E.Explore.flyTo(p.x, p.z); }, // 高く飛んでいた鳶なら、その目のまま見物に
   });
 
   // ---------- 地図（右上）と音 ----------
@@ -247,12 +272,13 @@
     const w = view.clientWidth, h = view.clientHeight;
     renderer.setSize(w, h); camera.aspect = w / h; E.Walk.fitView(); E.Style.resize();
   }
-  window.addEventListener("resize", resize); resize(); E.Karuku.init(renderer, resize);
+  window.addEventListener("resize", resize); resize(); E.Karuku.init(renderer);
   const LITE = location.hash.includes(",lite");
   // 重さの目安：1秒あたりの描画回数を、左上の数字の欄の最後に出す
   const statsEl = document.getElementById("stats"), statsBase = () => statsEl.dataset.base || (statsEl.dataset.base = statsEl.textContent);
   let fpsN = 0, fpsT = performance.now();
   const prof = { 人: 0, 町: 0, 描画: 0 }; const tick = (k, t0) => { prof[k] += performance.now() - t0; };
+  E.Style.jumbi(); mark("描き方の下ごしらえ");
   const clock = new THREE.Clock();
   (function loop() {
     const dt = clock.getDelta(); renderer.info.reset(); E.Karuku.tick(dt, E.Town.progress.done < E.Town.progress.all);
@@ -262,23 +288,23 @@
       // 俯瞰の目は、その所の地面・水面より 2m 上より下へは行かない（見る点は地面にあるので、倒して回すと坂・丘・水面の下にもぐっていた。2026-11-22 ユーザーの指摘）
       const minY = Math.max((E.groundMeshY || E.elevLocal)(camera.position.x, camera.position.z), (E.WATER_LEVEL ?? -1e9) - 0.6) + 2.0;
       if (camera.position.y < minY) camera.position.y = minY; }
-    E.Travel.update(E.Walk.active, camera.position.x, camera.position.z);
-    followSun();
+    E.Naru.owari(dt); E.Travel.update(E.Walk.foot, camera.position.x, camera.position.z);
+    const F = focus(); followSun();
     // 見ている場所の近くの区画を作り込み版にする（歩いているときは足もと、見物のときは回転の中心）
     // （確認用：URLの末尾に ,lite を付けると切り替えを止める。画面のない確認用ブラウザが重くなりすぎるため）
-    { const t0 = performance.now(); if (!LITE) { if (E.Walk.active) E.Town.update(camera.position.x, camera.position.z); else E.Town.update(controls.target.x, controls.target.z); } tick("町", t0); }
-    { const f = E.Walk.active ? camera.position : controls.target; { const t0 = performance.now(); E.Boats.update(dt); E.People.update(dt, f.x, f.z); tick("人", t0); } E.Season.update(dt, f);
+    { const t0 = performance.now(); if (!LITE) E.Town.update(F.x, F.z); tick("町", t0); }
+    { const f = F; { const t0 = performance.now(); E.Boats.update(dt); E.People.update(dt, f.x, f.z); tick("人", t0); } E.Season.update(dt, f);
       const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
       E.Touch.update(E.Walk.active); E.Panel?.update(E.Walk.active); // 左上の札（歩くあいだはたたむ。panel.js）
-      E.Minimap.update(f.x, f.z, Math.atan2(dir.x, -dir.z), E.Walk.townAt(f.x, f.z));
-      if (E.Walk.active) E.Glossary.update(camera.position, dir, true);
+      const at = E.Walk.active ? camera.position : f; E.Minimap.update(at.x, at.z, Math.atan2(dir.x, -dir.z), E.Walk.townAt(at.x, at.z));
+      if (E.Walk.active) E.Glossary.update(camera.position, dir, E.Walk.kind !== "tobi" || (E.Touch.on ? 45 : 0)); // 鳶：PC は見物と同じ 400m 先まで。指の画面は札が大きいので、近くの物だけ
       else if (mouse.x < 2) { ray.setFromCamera(mouse, camera); E.Glossary.update(ray.ray.origin, ray.ray.direction, false); }
       if (E.Audio.on && (audioTick -= dt) < 0) { audioTick = 0.25; // 音の様子は1秒に4回だけ調べる
         E.Audio.update(0.25, { people: E.People.countNear(f.x, f.z, 25), water: waterDist(f.x, f.z), night: E.Lights.night, season: E.Season.current, day: E.Lights.night < 0.3, ame: E.Tenki ? E.Tenki.amounts().ame : 0, yaw: Math.atan2(dir.x, -dir.z) }); } } // 人と犬を歩かせる（見ている場所の近くだけ描く）
     if (E.waterTexture) E.waterTexture.offset.x = clock.getElapsedTime() * 0.004; // 水面の波をゆっくり流す
     E.Gake.update(camera);
     E.Tenki?.update(dt, camera.position); // 降る雨を見ている所へ
-    E.Kaido.update(camera, E.Walk.active ? camera.position : controls.target); // 林の塊の見える・見えない（場面のときだけ）
+    E.Kaido.update(camera, F); // 林の塊の見える・見えない（場面のときだけ）
     E.Ki?.update(camera); // 目のまわりの木を Blender の木に（ki.js。5.1-05）
     E.GroundTiles?.update(camera.position); E.InstancedChunks.update(camera); // 地面の塊の細かい形・粗い形（ground.js）と、遠い草・鉢・提灯などの塊を隠す（geo.js）。4.6-06
     E.Backdrop?.update(camera, scene.fog.color, hemi.intensity); // 遠くの山を見る人の位置へ。霞の色・明るさを時刻に合わせる

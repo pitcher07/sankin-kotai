@@ -67,11 +67,18 @@
   // 遠くで隣の画像がにじまないよう、画像のまわりに PAD px の縁（画像の端の色を延ばしたもの）をとる
   const PAGE = 2048, PAD = 4;
   const atlasPages = [], atlasSlots = new Map(), atlasMats = new Map(); let atlasDirty = null;
-  // ページは作ったときに GPU に置く（縮小画像の段の数もそのとき決まるので、generateMipmaps は true のまま）。手もとの画素の配列は置いたあと捨てる
-  const newPage = () => { const t = new THREE.DataTexture(new Uint8Array(PAGE * PAGE * 4), PAGE, PAGE); t.flipY = true; t.encoding = THREE.sRGBEncoding; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true;
-    E.renderer.initTexture(t); t.image.data = null;
+  // ページは作ったときに GPU に置く。前は空の画素（16MB）を手もとから送っていて、GPU が混んでいると歩いている途中で 3〜5 秒止まった（7.9-07）。
+  // 今は GPU の中で場所だけを取る（縮小画像の段もいっしょに）。GPU の版が古い（WebGL1）ときだけ、前のやり方
+  const newPage = () => { const R = E.renderer, gl = R.getContext(), W2 = R.capabilities.isWebGL2;
+    const t = new THREE.DataTexture(W2 ? null : new Uint8Array(PAGE * PAGE * 4), PAGE, PAGE); t.flipY = true; t.encoding = THREE.sRGBEncoding; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+    if (W2) { const pr = R.properties.get(t), tx = gl.createTexture(); R.state.bindTexture(gl.TEXTURE_2D, tx);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(PAGE) + 1, gl.SRGB8_ALPHA8, PAGE, PAGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); R.state.unbindTexture();
+      pr.__webglTexture = tx; pr.__webglInit = true; } // three.js には「もう置いてある画像」と見せる（version は 0 のまま。送り直さない）
+    else { t.needsUpdate = true; R.initTexture(t); t.image.data = null; }
     const p = { tex: t, x: 0, y: 0, rowH: 0 }; atlasPages.push(p); return p; };
-  const _pos = new THREE.Vector2(), padCv = document.createElement("canvas"), padCtx = padCv.getContext("2d", { willReadFrequently: false }), padTex = { image: null }; let atlasMs = 0;
+  const _pos = new THREE.Vector2(), padCv = document.createElement("canvas"), padCtx = padCv.getContext("2d", { willReadFrequently: true }), padTex = { image: null }; let atlasMs = 0;
   function atlasSlot(map) {
     let sl = atlasSlots.get(map); if (sl !== undefined) return sl;
     const im = map.image, w = im.width + PAD * 2, h = im.height + PAD * 2; sl = null;
@@ -114,6 +121,7 @@
     tmp.multiplyMatrices(placeMatrix, o.matrixWorld); for (let i = 0; i < 16; i++) e.m.push(tmp.elements[i]);
     e.o.push(REC.owner); e.h.push(cellId ?? KEEP); e.w.push(w.aged, w.baseY); // 古さ・足もとの高さ（汚れ・雨だれ。Godot の 6.6-25）
   }
+  const MOTO = /,godot\b/.test(location.hash); // Godot への書き出しでは、まとめた形を前のままの持ち方（小さな数にしない・点を使い回さない）で作る（7.9-07）
   let KEEP_LEAF = false; // Godot へ書き出している間（exportNear）だけ true
   const UCHI = { aged: 0.12, baseY: -900 }; // 家の中（畳・奥の襖・店の間の床と棚。userData.uchi）：雨だれ・泥はね・苔が付かない（6.5-27）。足もとの高さ −900 が「家の中」の印（Godot は、この印の面に冬の雪を積もらせない）
   function collect(buckets, group, placeMatrix, cellId, w0 = { aged: 0.3, baseY: -1000 }) {
@@ -128,11 +136,13 @@
       if (plainColor(mat) && !(KEEP_LEAF && /^葉|^leaf/.test(mat.name || ""))) { col = mat.color; mat = vcMat(mat.side); } // 書き出しでは葉の材質をまとめない（Godot が名前で葉の描き方にする。6.5-03）
       else if (atlasable(mat) && uvIn01(U) && (sl = atlasSlot(mat.map))) mat = atlasMat(sl.page, mat);
       weatherize(mat);
-      let b = buckets.get(mat); if (!b) buckets.set(mat, (b = { p: [], n: [], u: [], c: col ? [] : null, cell: cellId !== undefined ? [] : null, a: [], y: [] }));
+      let b = buckets.get(mat); if (!b) buckets.set(mat, (b = { p: [], n: [], u: [], c: col ? [] : null, cell: cellId !== undefined ? [] : null, a: [], y: [], i: [] }));
       if (cellId !== undefined && !b.cell) b.cell = new Array(b.p.length / 3).fill(KEEP); // 印のない形のあとに印のある形が来たとき（前の形は隠さない印に）
-      const cnt = I ? I.count : P.count;
+      // 点の使い回し（7.9-07）：もとの形が「点の並び＋三角形の番号」なら、点は1回だけ書いて番号で指す（箱1つで 36 点 → 24 点）。Godot への書き出しでは前のとおり三角形ごとに書く
+      const mawasu = !MOTO && I && N && P.count <= I.count, cnt = I && !mawasu ? I.count : P.count, base = b.p.length / 3;
+      if (mawasu) for (let t = 0; t < I.count; t++) b.i.push(base + I.getX(t)); else for (let t = 0; t < cnt; t++) b.i.push(base + t);
       for (let t = 0; t < cnt; t++) {
-        const k = I ? I.getX(t) : t;
+        const k = I && !mawasu ? I.getX(t) : t;
         _v.fromBufferAttribute(P, k).applyMatrix4(tmp); b.p.push(_v.x, _v.y, _v.z);
         if (N) { _n.fromBufferAttribute(N, k).applyMatrix3(_nm).normalize(); b.n.push(_n.x, _n.y, _n.z); }
         else if (t % 3 === 2) { // 面の向きのない形：三角形ごとの向き（前の computeVertexNormals と同じ）
@@ -172,11 +182,17 @@
   function mergeInto(buckets, group) {
     let verts = 0;
     for (const [mat, b] of buckets) {
-      const merged = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(new Float32Array(a), n);
-      merged.setAttribute("position", F(b.p, 3)); merged.setAttribute("normal", F(b.n, 3)); merged.setAttribute("uv", F(b.u, 2));
-      if (b.c) merged.setAttribute("color", F(b.c, 3)); if (b.cell) merged.setAttribute("cellId", F(b.cell, 1));
-      merged.setAttribute("aged", F(b.a, 1)); merged.setAttribute("baseY", F(b.y, 1));
-      verts += b.p.length / 3;
+      const merged = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(new Float32Array(a), n), nv = b.p.length / 3;
+      merged.setAttribute("position", F(b.p, 3)); merged.setAttribute("uv", F(b.u, 2)); merged.setAttribute("baseY", F(b.y, 1)); if (b.cell) merged.setAttribute("cellId", F(b.cell, 1));
+      if (MOTO) { merged.setAttribute("normal", F(b.n, 3)); if (b.c) merged.setAttribute("color", F(b.c, 3)); merged.setAttribute("aged", F(b.a, 1)); }
+      else { // 面の向き・古さ・色は小さな数（1 バイト）で持つ：1 点 56 バイト → 36 バイト（7.9-07）。向き 3 つと古さで 4 バイト、色 3 つと空きで 4 バイト
+        const na = new Int8Array(nv * 4), IB = (arr) => new THREE.InterleavedBuffer(arr, 4), IA = (ib, n, off) => new THREE.InterleavedBufferAttribute(ib, n, off, true), r1 = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 127);
+        for (let k = 0; k < nv; k++) { na[k * 4] = r1(b.n[k * 3]); na[k * 4 + 1] = r1(b.n[k * 3 + 1]); na[k * 4 + 2] = r1(b.n[k * 3 + 2]); na[k * 4 + 3] = r1(b.a[k]); }
+        const nb = IB(na); merged.setAttribute("normal", IA(nb, 3, 0)); merged.setAttribute("aged", IA(nb, 1, 3));
+        if (b.c) { const ca = new Uint8Array(nv * 4); for (let k = 0; k < nv; k++) for (let q = 0; q < 3; q++) ca[k * 4 + q] = Math.round(Math.max(0, Math.min(1, b.c[k * 3 + q])) * 255); merged.setAttribute("color", IA(IB(ca), 3, 0)); }
+        if (b.i.length > nv) merged.setIndex(new THREE.BufferAttribute(nv < 65536 ? new Uint16Array(b.i) : new Uint32Array(b.i), 1));
+      }
+      verts += nv;
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
@@ -322,7 +338,8 @@
     }
     swapMs += performance.now() - t0;
   }
-  function setNear(c, on) { c.group.visible = on; c.near = on; setHidden(c, on); }
+  let kae = 0; // 町の形が替わった回数（作り込み・Blender の部品・塊）。とまっている鳶が、足もとの屋根の高さを測り直すのに見る（naru_tobi.js）
+  function setNear(c, on) { kae++; c.group.visible = on; c.near = on; setHidden(c, on); }
   // 目の位置 cam に合わせて切りかえる。budget：1コマに近くの形を作るのに使う時間（ms）。Infinity なら、近い区画を全部その場で作る（確認用の ,lite）
   function updateSwaps(cam, budget = 6) {
     if (!cam) return; let want = null, wd = Infinity;
@@ -449,17 +466,17 @@
     g.add(low);
     const hg = new THREE.Group(); mergeInto(b.hina, hg); hg.children.forEach(hideable); // 雛市の出店も Blender の部品に差しかえる（4.7-08）
     E.Style?.adopt(g); E.Style?.adopt(hg); // 今の見た目（浮世絵など）の材質にそろえる
-    town.add(E.freeze(g)); hina.add(E.freeze(hg)); ch.group = g; ch.tasks = null; pending.delete(ch); readySwaps();
+    town.add(E.freeze(g)); hina.add(E.freeze(hg)); ch.group = g; ch.tasks = null; pending.delete(ch); kae++; readySwaps();
   }
   let chunkMs = 0; // 塊を作るのに使った時間の合計（ms。重さを測る道具が読む）
   function buildChunkNow(ch) { const t0 = performance.now(), b = buckets(ch.key); for (const t of ch.tasks) t(b); finishChunk(ch, b); chunkMs += performance.now() - t0; }
   // 通り沿いの区画の作り込み版は、Blender の家の区画の印をつけて、印で隠せる材質にする（KIT のとき）
-  function finishCell(c, bk) { flushAtlas(); c.high = new THREE.Group(); mergeInto(bk, c.high); if (c.main && KIT) c.high.children.forEach(hideable); E.Style?.adopt(c.high); town.add(E.freeze(c.high)); setHidden(c, true); }
+  function finishCell(c, bk) { flushAtlas(); c.high = new THREE.Group(); mergeInto(bk, c.high); if (c.main && KIT) c.high.children.forEach(hideable); E.Style?.adopt(c.high); town.add(E.freeze(c.high)); kae++; setHidden(c, true); }
   // 区画の家1軒を作り込み版にして集める（通り沿いの区画は前の作り込み版 "mid" に Blender の家の区画の印、ほかは "high"＝Blender の部材の家）
   const buildItem = (bk, c, it) => collect(bk, buildingGroup(it.f, it.P, c.main && KIT ? "mid" : "high"), it.P.m, c.main && KIT ? it.k : undefined, wOf(it.f, it.P));
   function buildCellNow(c) { const bk = new Map(); for (const it of c.items) buildItem(bk, c, it); finishCell(c, bk); }
   function unloadCell(c) {
-    town.remove(c.high); c.high.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); c.high = null; setHidden(c, false);
+    town.remove(c.high); c.high.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); c.high = null; kae++; setHidden(c, false);
   }
   // 時間を区切って少しずつ作る（job：{ ch, b, i } 塊／{ c, bk, i } 区画）。時間に加えて数でも区切る（時計が進まない環境でも止まらないように）
   let job = null;
@@ -550,6 +567,7 @@
     get modelsAt() { const out = []; for (const c of swapList) for (const it of c.items) { const p = new THREE.Vector3().setFromMatrixPosition(it.m); out.push([it.name, +p.x.toFixed(1), +p.y.toFixed(1), +p.z.toFixed(1), c.near ? 1 : 0]); } return out; },
     staticMerger, // 町の外の物（橋・用水など）の遠くの形をまとめる（bridges.js など）
     get loaded() { let n = 0; for (const c of cells.values()) if (c.high) n++; return n; },
+    get kae() { return kae; },
     get progress() { return { done: chunks.size - pending.size, all: chunks.size, ms: Math.round(chunkMs), atlasMs: Math.round(atlasMs), pages: atlasPages.length }; }, // 塊の読み込みの進み具合（main.js の数字の欄）
   };
 })();

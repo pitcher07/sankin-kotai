@@ -16,7 +16,7 @@
   const once = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
   const lambert = (color, opts = {}) => once(`m:${color}:${JSON.stringify(opts)}`, () => new THREE.MeshLambertMaterial({ color, ...opts }));
   const canvasTex = (key, w, h, draw, repeat) => once(`t:${key}`, () => {
-    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d"), w, h);
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h; draw(cv.getContext("2d", { willReadFrequently: true }), w, h); // willReadFrequently：GPU を使わずに描く。使うと、町を描いている GPU の順番待ちに巻きこまれて、歩いている途中で長く止まることがある（京橋で 3.6 秒。7.9-07）
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
     return t;
