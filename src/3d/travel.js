@@ -47,7 +47,7 @@
     box.querySelector(".where").textContent = ex.x.where || (ex.x.near_m || ex.x.bridge ? ex.x.label : ex.x.label + "を出ました"); // where：借りた見附（borrow）は「○○宿 上方見附」とだけ出す
     box.querySelector(".msg").textContent = t
       ? `${word}${t.kind === "宿場" ? "の宿" : ""}へ：${t.title}` + (g == null ? "" : g > 0.3 ? `（道中 約${g.toFixed(1)}km は、まだ 3D にしていません）` : "（そのまま続きます）")
-      : ex.side === "kamigata" ? "この先（箱根峠を越えて三島の方）は、作っていません" : "この先は、まだ作っていません"; // 西のいちばん端は箱根宿（9.3-06。西坂と三島宿は作らない＝企画書）
+      : ex.side === "kamigata" ? "この先（沼津宿・京の方）は、まだ作っていません" : "この先は、まだ作っていません"; // 西のいちばん端は三島宿（7.2-05。その先は 7.2-13＝企画書）
     box.querySelector(".hint").textContent = ex.x.hint || "";
     box.querySelector(".go").hidden = !t;
     box.querySelector(".go").textContent = `${t ? t.title : ""}へ進む${window.EDO_DEV?.key("（Enter）") ?? "（Enter）"}`;

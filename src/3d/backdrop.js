@@ -64,12 +64,46 @@
     return [vx / d, vz / d, d, Math.atan((L.h[k] - H.eye_m) / d), H.eye_m];
   }
 
+  // 遠くの平野と海（H.plain。場面の設定 far_plain。箱根の西坂から見おろす三島の平野と駿河湾。7.2-06。2026-12-29）：
+  // 3D で描く地面の先の標高を、本当の位置のまま、見る人から 2250m の所へ縮めて描く（向きと角は変わらない）。地平線より下だけを描き、上は山の帯に任せる。
+  // 遠い所から順に並べた三角形を、奥行を見ずに重ねる。霞は遠いほど・地平線に近いほど濃く
+  let plain = null;
+  const LAND = { haru: [0x93a56a, 0x5c7350], hina: [0x9aa56c, 0x5f7350], natsu: [0x7f9e5c, 0x4c6b48], aki: [0xb9a662, 0x6f7a4c], fuyu: [0xb2a478, 0x6c7355], shogatsu: [0xb2a478, 0x6c7355] };
+  function buildPlain() {
+    const Q = H.plain, nr = Q.r.length, B = E.bounds, o = (H.outer_m || 1500) - 200, pos = [], at = [], idx = [];
+    const inside = (x, z) => x > B.minX - o && x < B.maxX + o && z > B.minZ - o && z < B.maxZ + o, V = (j, k) => Q.h[j * 360 + ((k + 360) % 360)];
+    for (let j = 0; j < nr; j++) for (let k = 0; k < 360; k++) { const a = k * RAD, r = Q.r[j], h = V(j, k);
+      pos.push(Math.sin(a) * r, Math.max(0, h), -Math.cos(a) * r);
+      // 日の当たり（南東の空から）：まわりの標高の差から
+      const j0 = Math.max(0, j - 1), j1 = Math.min(nr - 1, j + 1), gr = (Math.max(0, V(j1, k)) - Math.max(0, V(j0, k))) / (Q.r[j1] - Q.r[j0]), gt = (Math.max(0, V(j, k + 1)) - Math.max(0, V(j, k - 1))) / (2 * RAD * r);
+      const gx = Math.sin(a) * gr + Math.cos(a) * gt, gz = -Math.cos(a) * gr + Math.sin(a) * gt, L = Math.hypot(gx, 1, gz);
+      at.push(h < 0 ? 1 : 0, Math.max(0, Math.min(1, 0.55 + (-gx * 0.55 - gz * 0.55) * 2.2 / L))); }
+    for (let j = nr - 2; j >= 0; j--) for (let k = 0; k < 360; k++) { const a = j * 360 + k, b = j * 360 + (k + 1) % 360, c = a + 360, d = b + 360;
+      if ([a, b, c, d].every((i) => inside(pos[i * 3], pos[i * 3 + 2]))) continue; idx.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("aSea", new THREE.Float32BufferAttribute(at, 2)); g.setIndex(idx);
+    const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, fog: false, depthTest: false, depthWrite: false,
+      uniforms: { cam: { value: new THREE.Vector3() }, top: { value: 0 }, low: { value: new THREE.Color(LAND.haru[0]) }, high: { value: new THREE.Color(LAND.haru[1]) }, sea: { value: new THREE.Color(0x3d6c8c) }, hazeCol: { value: new THREE.Color(0xf1e6cf) }, hazeF: { value: 1 }, light: { value: 1 }, outA: { value: 0.5 }, veil: { value: 0 } },
+      vertexShader: `uniform vec3 cam; attribute vec2 aSea; varying float vAng; varying float vD; varying float vH; varying vec2 vS;
+        void main() { vec3 v = position - cam; float d = max(length(v.xz), 1.0); v.y -= d * d * 0.87 / 12742000.0; vAng = v.y / d; vD = d; vH = position.y; vS = aSea;
+          gl_Position = projectionMatrix * viewMatrix * vec4(cam + v * (2250.0 / d), 1.0); }`,
+      fragmentShader: `uniform vec3 low, high, sea, hazeCol; uniform float top, hazeF, light, outA, veil; varying float vAng; varying float vD; varying float vH; varying vec2 vS;
+        void main() { if (vAng > top) discard;
+          vec3 c = mix(mix(low, high, smoothstep(25.0, 140.0, vH)) * mix(0.72, 1.12, vS.y), sea, smoothstep(0.45, 0.55, vS.x));
+          c = mix(c, vec3(0.93, 0.90, 0.82), 0.55 * (smoothstep(0.30, 0.42, vS.x) - smoothstep(0.5, 0.56, vS.x))); // 波うちぎわの砂浜
+          c *= mix(0.1, 1.0, smoothstep(0.35, 0.95, light)); // 夜は手前の地面と同じくらい暗く（山と同じ 0.32 だと、暗い山すその先に灰色の帯が光って見えた）
+          float k = min(0.8, (1.0 - exp(-vD / 26000.0)) * hazeF); k = max(k, smoothstep(top - 0.010, top - 0.0005, vAng)); k = max(k, 0.8 * (1.0 - smoothstep(2200.0, 6500.0, vD))); // 手前は、3D の地面の遠い端（霞で白い）からなめらかにつなぐ
+          gl_FragColor = linearToOutputTexel(vec4(mix(c, hazeCol, max(k, veil)), outA)); }` });
+    const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -19.5; mats.push(m); return mesh;
+  }
+
   E.buildBackdrop = function (scene) {
     if (!H) return null;
     // 輪郭線・雪（style.js）用の面の向きの描画（4.4-08。2026-11-30）：遠くの山の帯と名札は、横向きの面として描く（雪が積もらない）。
     // 前は材質を差し替えるふつうの面の向きの材質で描いていた。帯は面の向きの情報がなく、名札は透明な所まで板ごと描かれ、冬に空に白い四角が出た（酒匂川）
     const SIDE = "varying vec3 vN; void main(){ vN = normalize((viewMatrix * vec4(normalize(vec3(position.x, 0.0, position.z) + vec3(1e-4, 0.0, 0.0)), 0.0)).xyz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }";
     const SIDE_NORMAL = new THREE.ShaderMaterial({ vertexShader: SIDE, fragmentShader: "varying vec3 vN; void main(){ gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }", side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+    // 遠くの平野と海の面の向きの描画（輪郭線・雪用）：描かない（奥の山の帯の横向きの面のまま）
+    const PLAIN_NORMAL = new THREE.ShaderMaterial({ vertexShader: "void main(){ gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }", fragmentShader: "void main(){ discard; }", depthTest: false, depthWrite: false });
     const labelNormal = (tex) => new THREE.ShaderMaterial({ uniforms: { map: { value: tex } }, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 vUv; varying vec3 vN; void main(){ vUv = uv; vN = normalize(normalMatrix * vec3(1.0, 0.0, 0.0)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "uniform sampler2D map; varying vec2 vUv; varying vec3 vN; void main(){ if (texture2D(map, vUv).a < 0.5) discard; gl_FragColor = vec4(normalize(vN) * 0.5 + 0.5, 1.0); }" });
@@ -85,6 +119,7 @@
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -20 - li; mesh.userData.normalMat = SIDE_NORMAL; grp.add(mesh); mats.push(m); // 空と同じく、いちばん先に描く（遠い帯から）。奥行は書かず、地面・木・家がその上に重なる
       built.push({ L, st, g, n, col: L.grid ? colNear : colFar });
     });
+    if (H.plain) { plain = buildPlain(); plain.userData.normalMat = PLAIN_NORMAL; scene.add(plain); }
     // 名前の札（小さな短冊）：山頂の上 0.3度に、縦書き。札の大きさは角で一定（1字 約0.6度）。霞に少しなじませる
     labels = new THREE.Group();
     for (const p of H.peaks || []) {
@@ -151,6 +186,7 @@
     update(camera, hazeColor, light) {
       if (!grp) return; const c = camera.position; grp.position.copy(c);
       if (!last || Math.hypot(c.x - last.x, c.z - last.z) > 2 || Math.abs(c.y - last.y) > 0.5) { rebuild(c.x, c.y, c.z); last = c.clone(); }
+      if (plain) { const u = plain.material.uniforms; u.cam.value.copy(c); u.top.value = Math.min((eyeAt(c.x, c.z) - c.y) / DIP, -Math.sqrt(Math.max(0, c.y) * 2 * 0.87 / 6371000)); } // 描く上の端：山の帯のすその線と、海の地平線の低いほう
       const outA = E.Style?.mode === "model" ? 1 : 0.5; // 透明度の目じるしは、後処理のある見た目（浮世絵・輪郭）だけ。模型は画面へじかに描くので 1（0.5 だと白っぽく透ける）
       for (const m of mats) { m.uniforms.hazeCol.value.copy(hazeColor); m.uniforms.light.value = Math.min(1, light / 0.55); m.uniforms.outA.value = outA; }
       labels.visible = (E.Glossary ? E.Glossary.enabled !== false : true) && veil < 0.7; // 山が霞で隠れたら名前の札も出さない // 札ごとの重なりは rebuild（pl.visible）
@@ -160,6 +196,7 @@
           pl.position.set(c.x + (p.x - c.x) * k, c.y + (y - c.y) * k, c.z + (p.z - c.z) * k); pl.quaternion.copy(camera.quaternion); pl.scale.setScalar(d * k * span); } }
     },
     setVeil(v) { veil = v; for (const m of mats) if (m.uniforms.veil) m.uniforms.veil.value = v; },
-    setSeason(sn) { for (const m of mats) { if (m.uniforms.snowLine) m.uniforms.snowLine.value = SNOW[sn] ?? 2300; if (m.uniforms.hazeF) m.uniforms.hazeF.value = CLEAR[sn] ?? 1; } },
+    setSeason(sn) { for (const m of mats) { if (m.uniforms.snowLine) m.uniforms.snowLine.value = SNOW[sn] ?? 2300; if (m.uniforms.hazeF) m.uniforms.hazeF.value = CLEAR[sn] ?? 1; }
+      if (plain) { const [a, b] = LAND[sn] || LAND.haru; plain.material.uniforms.low.value.set(a); plain.material.uniforms.high.value.set(b); } },
   };
 })();

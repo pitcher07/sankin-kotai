@@ -12,6 +12,7 @@
     const w = Math.max(3, f.properties.width_m * 0.8);
     const yA = E.elevLocal(...A), yB = E.elevLocal(A[0] + ux * L, A[1] + uz * L);
     const rise = Math.min(2.5, L * 0.06); // 反りの高さ
+    const bedY = f.properties.bed_y ?? E.WATER_LEVEL - 1.8; // 橋脚の足もと。bed_y：内陸の川（場所ごとの高さの水面。sawa.js）の川床（三島宿の新町橋。7.2-05）
     const g = new THREE.Group();
     const N = Math.max(6, Math.round(L / 2));
     // 橋板の中心の高さ。両端で橋板の上面が地面と同じ高さになるよう、板の半分の厚み(0.175m)だけ下げる（たもとに段差を作らない）
@@ -37,7 +38,7 @@
       }
       // 橋脚（水の上の部分だけ、数か所）
       if (i % 3 === 1 && t0 > 0.15 && t1 < 0.85) for (const s of [-1, 1]) {
-        const h = deck.position.y - (E.WATER_LEVEL - 1.8);
+        const h = deck.position.y - bedY;
         const pier = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, h, 6), matD);
         pier.position.set(deck.position.x - uz * s * (w / 2 - 0.5), deck.position.y - h / 2, deck.position.z + ux * s * (w / 2 - 0.5));
         g.add(pier);
@@ -68,7 +69,7 @@
         M.push(() => { const g = new THREE.Group(); g.add(P("hashi", { only: ["hashi_ita"], x: p[0], y: y0, z: p[1], ry, rx, sx: w, sz }));
           for (const s of [-1, 1]) { const q = at(t0, s, w / 2 - 0.1); g.add(P("hashi", { only: ["hashi_rankan"], x: q[0], y: y0, z: q[1], ry, rx, sz })); } return g; }); }
       for (const t of [0, 1]) for (const s of [-1, 1]) { const q = at(t, s, w / 2 - 0.1); M.push(() => P("hashi", { only: ["hashi_oyabashira"], x: q[0], y: top(t), z: q[1], ry })); }
-      for (const t of piers) { const y = top(t) - 0.5, c = at(t, 0, 0), bed = () => E.WATER_LEVEL - 1.8;
+      for (const t of piers) { const y = top(t) - 0.5, c = at(t, 0, 0), bed = () => bedY;
         M.push(() => P("hashi", { only: ["hashi_kyaku_nuki"], x: c[0], y, z: c[1], ry, sx: (w / 2 - 0.5) / 1.0 }));
         for (const s of [-1, 1]) { const q = at(t, s, w / 2 - 0.5), nm = s < 0 ? "hashira_kyaku_L" : "hashira_kyaku_R"; M.push(() => P("hashi", { only: [nm], x: q[0], y, z: q[1], ry, pivot: [s < 0 ? -1.0 : 1.0, 0, 0], ground: bed })); } }
       return E.Models.chunks(M, 8); };

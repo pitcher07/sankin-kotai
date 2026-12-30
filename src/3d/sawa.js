@@ -35,7 +35,8 @@
   const kbAt = (x, z, pad = 0) => KB.find((k) => { const dx = x - k.x, dz = z - k.z, a = dx * k.ux + dz * k.uz, c = -dx * k.uz + dz * k.ux; return Math.abs(a) <= k.L / 2 + pad && Math.abs(c) <= k.W / 2 + pad; });
   const kbOf = (x, z) => KB.find((k) => Math.hypot(k.x - x, k.z - z) < 0.05);
   E.Sawa = { lines: LINES, near: (x, z, pad = 0) => inside(x, z, pad), bridgeSet: (x, z) => { const k = kbOf(x, z); if (!k) return null; const r = kbR(k); return k.stone ? { y: r.lift } : { slope: true, deck_m: +r.lift.toFixed(3) }; }, /* town.js が小橋を置くときに使う */ walkStrips: LINES.map((l) => ({ P: l.P, w: l.w + 0.4 })),
-    bridges: KOB.map((f) => { const p = f.properties, [x, z] = E.toLocal(...f.geometry.coordinates), hw = (p.span_m || 6) / 2 - 0.25, hl = (p.length_m || 4.5) / 2 + 0.1; return [x, z, -(p.bearing || 0) * Math.PI / 180, -hw, hw, -hl, hl]; }) };
+    bridges: KOB.map((f) => { const p = f.properties, [x, z] = E.toLocal(...f.geometry.coordinates), hw = (p.span_m || 6) / 2 - 0.25, hl = (p.length_m || 4.5) / 2 + 0.1; return [x, z, -(p.bearing || 0) * Math.PI / 180, -hw, hw, -hl, hl]; }).concat((D.bridges?.features || []).filter((f) => f.properties.sawa).map((f) => { // 広い川の木橋（bridges.js。三島宿の新町橋。7.2-05）
+      const [a, b] = f.geometry.coordinates.map((c) => E.toLocal(...c)), L = Math.hypot(b[0] - a[0], b[1] - a[1]), hw = Math.max(3, f.properties.width_m * 0.8) / 2 - 0.25; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]), -hw, hw, -L / 2 - 2.6, L / 2 + 2.6]; })) };
 
   E.buildSawa = function (scene) {
     if (!LINES.length) return null;

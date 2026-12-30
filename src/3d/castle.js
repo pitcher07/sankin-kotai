@@ -292,7 +292,7 @@
     const water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial(E.waterTexture ? { map: E.waterTexture, color: 0xb8c4b4, side: THREE.DoubleSide } : { color: 0x4f6a62, side: THREE.DoubleSide }));
     water.name = "堀の水面"; grp.add(water);
     // 縁：石垣（bank＝ishigaki。水の中から地面より 15cm 上まで、陸がわへ厚み 0.9m の天端）か、土の土手（dote。陸の縁から水の中へ 2.8m かけて下る草の斜面。縁の外 0.5m も草で覆う）
-    const gv = [];
+    const gv = [], gvAll = gv, gvPond = []; // gvPond：池の土手（まわりの草地になじむ、少し暗い草の色）
     // 石垣は 20m ほどの区切りごとに1つの組にし、近くでは Blender の堀の石垣（mizu の dodai_hori を 1m ずつ）に差しかえる（4.7-08）。
     // 石の色の違い（3通り）は、縁の辺ごとに材質を分けて出す（前は頂点の色。町と同じまとめ方〈town.js の staticMerger〉に入れるため）
     const STONE = [0xffffff, 0xededed, 0xf7f5f2], st = E.Tex.tex("T009"), stoneMats = STONE.map((c) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, map: st || null, color: st ? c : 0x8a847a }));
@@ -312,8 +312,10 @@
         const top = (p) => Math.max(GY(p[0] + nx * 1.2, p[1] + nz * 1.2), GY(p[0] + nx * 0.3, p[1] + nz * 0.3), GY(p[0] - nx * 0.3, p[1] - nz * 0.3)); // 縁のまわりの地面の三角形の高いほう
         if (m.bank === "dote") {
           // 長い辺は 3m ごとに区切る（両端の高さだけで1枚の面にすると、辺のまん中で地面が高い所〈坂の途中の堀〉で土手が地面に潜った。2026-11-28）
-          const SN = Math.max(1, Math.ceil(L / 3));
+          // 池から川が流れ出る口（sawa.js の水路が池に入る所）には土手を置かない（三島宿の小浜の池。7.2-05）
+          const nearS = m.pond && E.Sawa && [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]].some((p) => E.Sawa.near(p[0], p[1], 4)), SN = Math.max(1, Math.ceil(L / (nearS ? 1 : 3))), gv = m.pond ? gvPond : gvAll;
           for (let si = 0; si < SN; si++) { const sa = [a[0] + ((b[0] - a[0]) * si) / SN, a[1] + ((b[1] - a[1]) * si) / SN], sb = [a[0] + ((b[0] - a[0]) * (si + 1)) / SN, a[1] + ((b[1] - a[1]) * (si + 1)) / SN];
+          if (nearS && E.Sawa.near((sa[0] + sb[0]) / 2, (sa[1] + sb[1]) / 2, 0.4)) continue;
           const ta = top(sa) + 0.06, tb = top(sb) + 0.06, ia = [sa[0] - nx * 2.8, sa[1] - nz * 2.8], ib = [sb[0] - nx * 2.8, sb[1] - nz * 2.8], oa = [sa[0] + nx * 0.5, sa[1] + nz * 0.5], ob = [sb[0] + nx * 0.5, sb[1] + nz * 0.5];
           const lv = m.level - 0.4;
           gv.push(oa[0], ta, oa[1], ob[0], tb, ob[1], sb[0], tb, sb[1], oa[0], ta, oa[1], sb[0], tb, sb[1], sa[0], ta, sa[1]); // 縁の外の草
@@ -327,7 +329,7 @@
           // 陸が堀へ出っぱった角（次の辺が陸の側へ折れる所）：この辺と次の辺の斜面の間があくので、角の三角でうめる（2026-11-27 小田原宿の南堀の角）
           let j = (i + 1) % n, c = P[(j + 1) % n]; while (Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.05 && j !== i) { j = (j + 1) % n; c = P[(j + 1) % n]; }
           const Lc = Math.hypot(c[0] - b[0], c[1] - b[1]), cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), side = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx;
-          if (Lc > 0.05 && cr * side > 1e-6) { const mx = (sgn * -(c[1] - b[1])) / Lc, mz = (sgn * (c[0] - b[0])) / Lc; gv.push(b[0], tb, b[1], ib[0], lv, ib[1], b[0] - mx * 2.8, lv, b[1] - mz * 2.8); }
+          if (Lc > 0.05 && cr * side > 1e-6 && !(m.pond && E.Sawa?.near(b[0], b[1], 0.4))) { const gv = m.pond ? gvPond : gvAll; const mx = (sgn * -(c[1] - b[1])) / Lc, mz = (sgn * (c[0] - b[0])) / Lc; gv.push(b[0], tb, b[1], ib[0], lv, ib[1], b[0] - mx * 2.8, lv, b[1] - mz * 2.8); }
         } else {
           const ta = top(a) + 0.15, tb = top(b) + 0.15, a2 = [a[0] + nx * 0.9, a[1] + nz * 0.9], b2 = [b[0] + nx * 0.9, b[1] + nz * 0.9], u0 = run, u1 = run + L; run = u1;
           if (!cur || cur.len > CH) { flush(); cur = { v: [[], [], []], uv: [[], [], []], edges: [], len: 0 }; }
@@ -355,6 +357,7 @@
     }
     if (gv.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(gv, 3)); g.computeVertexNormals();
       grp.add(Object.assign(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x7d8a52, side: THREE.DoubleSide })), { name: "土塁・土手" })); }
+    if (gvPond.length) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(gvPond, 3)); g.computeVertexNormals(); grp.add(Object.assign(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x667244, side: THREE.DoubleSide })), { name: "池の土手" })); }
     // 木：松（pine）と広葉樹（leafTree）。土塁の上の木は土塁の高さに。材質ごとに1つの形にまとめる
     const tg = new THREE.Group();
     for (const f of D.castle?.features || []) { const p = f.properties; if (p.kind !== "tree") continue; const [x, z] = E.toLocal(...f.geometry.coordinates), y = E.elevLocal(x, z) + (p.on_dorui || 0) - 0.1;

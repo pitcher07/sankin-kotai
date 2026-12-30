@@ -366,6 +366,8 @@
       deep: (s.kata === "A" || s.kata === "B") && s.trade === "旅籠",  // 深い大庇（出 1.8・勾配 0.35）
       chaya: s.kata === "C" && s.trade === "茶屋",                     // 茶屋：店先の両わきに葭簀
     };
+    fl.yoshizu = fl.chaya && !s.semai; // 狭い道（s.semai。town.js）では葭簀を立てず、縁台・立て看板・行灯を壁ぎわへ寄せる（行列の通り道をあける）
+    const maeZ = (z) => (s.semai ? Math.max(z, -0.34) : z);
     fl.renjiA = fl.A && s.nikai === "renji";
     fl.itaUp = !!s.kata && s.stories === "zushi2" && s.roof !== "kawara" && !fl.renjiB; // 板葺きの低い2階は板壁に小窓（虫籠窓は瓦葺きの家だけ）
     const HIS = fl.deep ? { out: 1.8, sl: 0.35 } : { out: 1.1, sl: 0.45 }, WIN_A = [H1 + 0.55, 4.95];
@@ -472,7 +474,7 @@
       g.add(frontPlane(1.84, 0.56, yokoSignMat(s.shopName), F / 2, 3.48, -1.03));
     }
     // 茶屋の葭簀：店先の両わきに、壁から庇の先まで立てる（Blender の部材は ie_kit.js）
-    if (fl.chaya && hasHisashi && !K) { const ym = lambert(0xb69d6a, { side: THREE.DoubleSide });
+    if (fl.yoshizu && hasHisashi && !K) { const ym = lambert(0xb69d6a, { side: THREE.DoubleSide });
       for (const x of [0.12, F - 0.12]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.1), ym); p.rotation.y = Math.PI / 2; p.position.set(x, 1.05, -0.55); g.add(p); } }
     if (s.facade === "mise" && !K) g.add(box(F - 0.1, 0.25, 0.15, lambert(PALETTE.woodDark), F / 2, H1 - 0.125, 0.1)); // 店先の鴨居（両端の柱をつなぐ）
     // 暖簾：庇の下に渡した竿から掛ける
@@ -496,13 +498,13 @@
       const text = sg.text || s.signText || s.trade || "";
       if (sg.type === "tate" || sg.type === "oki" || sg.type === "fuda") { // 店先に立てる看板
         const hgt = sg.type === "oki" ? 0.9 : 1.7, x = 0.6 + i * 0.7;
-        g.add(frontPlane(0.42, hgt, signMat(text), x, 0.25 + hgt / 2, -1.5));
-        g.add(box(0.46, hgt, 0.08, lambert(PALETTE.woodDark), x, 0.25 + hgt / 2, -1.45));
-        const b = Math.min(0, s.ground ? s.ground(x, -1.45) : 0); // 店先の地面が床より低ければ台を地面まで伸ばす
-        g.add(box(0.5, 0.25 - b, 0.3, lambert(PALETTE.woodDark), x, (0.25 + b) / 2, -1.45));
+        g.add(frontPlane(0.42, hgt, signMat(text), x, 0.25 + hgt / 2, maeZ(-1.45) - 0.05));
+        g.add(box(0.46, hgt, 0.08, lambert(PALETTE.woodDark), x, 0.25 + hgt / 2, maeZ(-1.45)));
+        const b = Math.min(0, s.ground ? s.ground(x, maeZ(-1.45)) : 0); // 店先の地面が床より低ければ台を地面まで伸ばす
+        g.add(box(0.5, 0.25 - b, 0.3, lambert(PALETTE.woodDark), x, (0.25 + b) / 2, maeZ(-1.45)));
       } else if (sg.type === "andon") { // 掛行灯：軒先の柱から腕木を出して掛ける、屋号を書いた箱形の行灯（旅籠・茶屋）
         // 茶屋は両わきに葭簀（幅 1.05m・高さ 2.1m）を立てるので、同じ所に掛けると行灯に葭簀が刺さる → 葭簀の先、庇の端の桁の下から腕木を出し、行灯の背に付ける（2026-12-24）
-        const cy = fl.chaya && hasHisashi, x = 0.12, zc = cy ? -1.38 : -0.55, y = cy ? 2.17 : 2.05, wood = lambert(PALETTE.woodDark);
+        const cy = fl.yoshizu && hasHisashi, x = 0.12, zc = cy ? -1.38 : -0.55, y = cy ? 2.17 : 2.05, wood = lambert(PALETTE.woodDark);
         g.add(cy ? box(0.06, 0.06, 0.8, wood, x, y, -0.82) : box(0.06, 0.06, 0.6, wood, x, y + 0.42, zc + 0.25)); // 腕木
         g.add(box(0.34, 0.66, 0.34, lambert(0xf1e6cc), x, y, zc));                                         // 箱（紙張り）
         g.add(box(0.4, 0.05, 0.4, wood, x, y + 0.35, zc)); g.add(box(0.4, 0.05, 0.4, wood, x, y - 0.35, zc)); // 上下の枠
@@ -517,10 +519,10 @@
     }
     // 茶屋：店先に床几（緋毛氈をかけた腰掛け）を並べる
     if (s.trade === "茶屋") {
-      const wood = lambert(PALETTE.wood), red = lambert(0xa8352c);
-      for (let x = 1.2; x < F - 0.9; x += 2.4) { const b = Math.min(0, s.ground ? s.ground(x, -1.3) : 0);
-        g.add(box(1.5, 0.05, 0.55, wood, x, 0.42, -1.3)); g.add(box(1.3, 0.02, 0.5, red, x, 0.455, -1.3));
-        for (const dx of [-0.65, 0.65]) g.add(box(0.06, 0.42 - b, 0.5, wood, x + dx, (0.42 + b) / 2, -1.3)); }
+      const wood = lambert(PALETTE.wood), red = lambert(0xa8352c), sz = maeZ(-1.3);
+      for (let x = 1.2; x < F - 0.9; x += 2.4) { const b = Math.min(0, s.ground ? s.ground(x, sz) : 0);
+        g.add(box(1.5, 0.05, 0.55, wood, x, 0.42, sz)); g.add(box(1.3, 0.02, 0.5, red, x, 0.455, sz));
+        for (const dx of [-0.65, 0.65]) g.add(box(0.06, 0.42 - b, 0.5, wood, x + dx, (0.42 + b) / 2, sz)); }
     }
     // 問屋場：店の間に帳付の机と荷（俵・菰包み）、店先に馬つなぎの横木
     if (s.trade === "問屋場") {

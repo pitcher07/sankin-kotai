@@ -41,7 +41,7 @@
         const mx = (q[0][0] + q[1][0]) / 2, mz = (q[0][1] + q[1][1]) / 2, y0 = E.elevLocal(mx, mz), shop = p.facade === "mise" && ["main", "major"].includes(p.street_grade);
         if (shop && rnd() < 0.55) { const k = p.signs?.some((v) => v.type === "tsuri") && Math.abs(Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) * 0.2 - 0.6) < 0.22 ? 0.35 : 0.2, u = rnd() < 0.5 ? k : 1 - k, x = q[0][0] + (q[1][0] - q[0][0]) * u - ix / il * 0.75, z = q[0][1] + (q[1][1] - q[0][1]) * u - iz / il * 0.75;
           add(x, y0 + 2.15, z, 2.4, red); lantern.push([x, y0 + 2.15, z]); }
-        if (shop && rnd() < 0.3) { const x = mx - ix / il * 0.6, z = mz - iz / il * 0.6; add(x, y0 + 0.55, z, 1.8, warm); andon.push([x, y0, z]); }
+        if (shop && rnd() < 0.3) { const x = mx - ix / il * 0.6, z = mz - iz / il * 0.6; if (!(p.trade === "茶屋" && E.Kaido?.semai?.(q[0], q[1]))) { add(x, y0 + 0.55, z, 1.8, warm); andon.push([x, y0, z]); } } // 狭い街道の茶屋は、同じ所に縁台があるので置かない
         if (p.stories !== "1" && rnd() < 0.25) add(mx - ix / il * 0.1, y0 + 4.0, mz - iz / il * 0.1, 3.0, win.map((v) => v * 0.6));
       }
       // 木戸（門の上）と自身番

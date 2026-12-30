@@ -175,7 +175,8 @@
     const m = new THREE.Matrix4().makeBasis(u, UP, inn).setPosition(o[0], y, o[1]);
     // 建物の座標（間口方向 lx・奥行方向 lz）の地面の高さ（床からの差）。店先の看板・足場を地面まで伸ばすのに使う
     const ground = (lx, lz) => E.elevLocal(o[0] + u.x * lx + inn.x * lz, o[1] + u.z * lx + inn.z * lz) - y;
-    return { m, F, D: Dd, center: [mx, mz], footing: y - low > 0.05 ? y - low + 0.3 : 0, ground };
+    const semai = !!E.Kaido?.semai?.(q[0], q[1]); // 狭い街道のすぐ脇の家は、店先の縁台・葭簀・立て看板を壁ぎわへ（kaido.js。2026-12-29）
+    return { m, F, D: Dd, center: [mx, mz], footing: y - low > 0.05 ? y - low + 0.3 : 0, ground, semai };
   }
 
   // 集めた形を材質ごとに1つにまとめ、group に入れる。頂点数を返す
@@ -207,7 +208,7 @@
   function buildingGroup(f, P, lod) {
     const sp = E.Machiya.specFrom(f.properties, P.F, P.D, lod);
     if (f.properties.genkan_ll) { const [x, z] = E.toLocal(...f.properties.genkan_ll); sp.genkanX = new THREE.Vector3(x, 0, z).applyMatrix4(new THREE.Matrix4().copy(P.m).invert()).x; } // 武家屋敷の玄関の位置（家の正面の左の端から。5.1-05-03）
-    const g = E.Machiya.build({ ...sp, ground: P.ground });
+    const g = E.Machiya.build({ ...sp, ground: P.ground, semai: P.semai });
     if (P.footing) g.add(E.Machiya.parts.box(P.F - 0.1, P.footing, P.D - 0.1, FOOTING, P.F / 2, -P.footing / 2 + 0.02, P.D / 2)); // 石の基礎
     return g;
   }

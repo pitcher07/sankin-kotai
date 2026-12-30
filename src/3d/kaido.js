@@ -46,6 +46,11 @@
       const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
       best = Math.min(best, Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z)); }
     return best; };
+  // 狭い街道（幅 4.5m までの石畳の山道。箱根・西坂）のすぐ脇の家か：正面の両端とまん中が、道のまん中から 2.7m より近い（2026-12-29）。
+  // 店先の縁台・葭簀・立て看板が、行列の左右の列（まん中から 0.9m）の通り道に入るので、壁ぎわへ寄せる（machiya.js の s.semai）
+  const SEMAI = active ? D.roads.features.filter((f) => ["major", "main"].includes(f.properties.grade) && f.properties.width_m <= 4.5).map((f) => f.geometry.coordinates.map((c) => E.toLocal(...c))) : [];
+  const segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(a[0] + dx * t - x, a[1] + dz * t - z); };
+  const semai = (a, b) => SEMAI.some((l) => l.some((p, i) => i && [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b].some((q) => segD(q[0], q[1], l[i - 1], p) < 2.7)));
   // 田畑の区画の向き：道の全体の向きに合わせる
   const roadAng = ROAD.length ? Math.atan2(ROAD[0].at(-1)[1] - ROAD[0][0][1], ROAD[0].at(-1)[0] - ROAD[0][0][0]) : 0;
 
@@ -54,7 +59,9 @@
     if (!active) return;
     const B = E.bounds, X = (x) => (x - B.minX) * ppm, Y = (z) => (z - B.minZ) * ppm, S = LUD.step_m;
     ctx.save(); ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(luImage(sn), X(LUD.minX), Y(LUD.minZ), LUD.cols * S * ppm, LUD.rows * S * ppm);
+    const lui = luImage(sn); // 端の升を 2 升ぶん外へ延ばしてから、正しい所に描く（升目の半端とぼけの分、地図の端に下地の白い筋が残っていた。2026-12-29）
+    ctx.drawImage(lui, X(LUD.minX - 2 * S), Y(LUD.minZ - 2 * S), (LUD.cols + 4) * S * ppm, (LUD.rows + 4) * S * ppm);
+    ctx.drawImage(lui, X(LUD.minX), Y(LUD.minZ), LUD.cols * S * ppm, LUD.rows * S * ppm);
     // 区画：道の向きにそろえた格子。田は 12×24m の区画を少しずつ違う色で塗り、畦（あぜ）を細く描く。畑は 6×28m の細長い区画に畝のすじ
     let sd = 77; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
     const cs = Math.cos(roadAng), sn2 = Math.sin(roadAng), cx = (B.minX + B.maxX) / 2, cz = (B.minZ + B.maxZ) / 2, R = Math.hypot(B.maxX - B.minX, B.maxZ - B.minZ) / 2;
@@ -101,6 +108,13 @@
   const coneCrown = merge([new THREE.ConeGeometry(1.5, 3.2, 6).translate(0, 4.6, 0), new THREE.ConeGeometry(1.9, 2.6, 6).translate(0, 3.4, 0)]); // 林の中の針葉樹（遠目の形）
   const bamboo = merge([0, 1, 2, 3, 4].map((k) => new THREE.CylinderGeometry(0.05, 0.06, 7 + k * 0.6, 4).rotateZ((k - 2) * 0.05).translate(Math.cos(k * 1.3) * 0.5, 3.6, Math.sin(k * 1.3) * 0.5))
     .concat([new THREE.IcosahedronGeometry(1.1, 0).scale(1.2, 1.6, 1.2).translate(0, 7.0, 0)]));
+  // 道ばたの笹やぶ（箱根竹。西坂。7.2-06。2026-12-29）：先のとがった葉の束が、根元から上へ・外へ開いて立つ株。高さ約 2m（s＝1）。
+  // 細い葉を1枚ずつ描くと輪郭線で黒い棒に、丸い塊で描くと小さな木や岩に見えたので、幅のある葉の束（上寄りがふくらんだ、細長い八面体）を並べる
+  const sasaTaba = (n, w) => merge(Array.from({ length: n }, (_, k) => { const u = k / n, len = 2.05 - 0.75 * u - (k % 3) * 0.12, g = new THREE.OctahedronGeometry(1, 0).scale(w * (1.05 - 0.25 * u), len / 2, w * 0.8), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 0.01) p.setY(i, len * 0.12);
+    const d = 0.04 + 0.3 * Math.sqrt(u), ang = k * 2.4; return g.translate(0, len / 2, 0).rotateZ(-(0.06 + 0.5 * u)).translate(d, 0, 0).rotateY(ang); }));
+  const sasaGeo = sasaTaba(15, 0.17);
+  const LOD_SASA = [sasaTaba(6, 0.3), new THREE.OctahedronGeometry(0.72, 0).scale(1, 1.35, 1).translate(0, 0.95, 0)];
   // 遠くの林の木の簡単な形（2026-11-20。WBS 4.4-07-01-05。森林の多い場面の重さを下げる）。[中くらい（200m 先から）, 粗い（550m 先から）]。null はその距離では描かない
   // 広葉樹の葉：多面体2つ（40面）→ 1つ（20面）→ 八面体（8面）。幹：5角（10面）→ 3角（6面）→ 描かない。針葉樹：円錐2つ（24面）→ 1つ（5面）→ 4角（4面）
   const LOD_LEAF = [merge([new THREE.IcosahedronGeometry(1.15, 0).scale(1.05, 0.95, 1.05).translate(0.25, 4.35, 0.12)]), new THREE.OctahedronGeometry(1.3, 0).scale(1.1, 0.85, 1.1).translate(0.25, 4.35, 0.12)];
@@ -122,6 +136,7 @@
     keyaki: { haru: 0x98b864, natsu: 0x58863f, aki: 0xb8703a, hina: null, shogatsu: null, fuyu: null }, // 一里塚の槻（つき＝欅。秋は赤茶の黄葉。2026-11-29 押切坂）
     mayumi: { haru: 0xa2bc6e, natsu: 0x628e48, aki: 0xc0564c, hina: null, shogatsu: null, fuyu: null }, // 一里塚のまゆみ（檀。低い落葉樹。秋は赤い紅葉と桃色の実。2026-12-15 箱根の葭原久保）
     momi: { haru: 0x3c5a3a, natsu: 0x385634, aki: 0x3c5a3a, hina: 0x3c5a3a, shogatsu: 0x3e5a3c, fuyu: 0x465e44 }, // 一里塚の樅（もみ。常緑の針葉樹。2026-12-17 箱根の畑宿）
+    sasa: { haru: 0x84a846, natsu: 0x6c953a, aki: 0x8a9c48, hina: 0x84a846, shogatsu: 0x959a52, fuyu: 0x959a52 },
     take: { haru: 0x7a9a4a, natsu: 0x6a8e42, aki: 0x7a9448, hina: 0x7a9a4a, shogatsu: 0x76904a, fuyu: 0x76904a },
     cone: { haru: 0x3a5434, natsu: 0x36502f, aki: 0x3a5434, hina: 0x3a5434, shogatsu: 0x3c5438, fuyu: 0x445a40 },
     grass: { haru: 0x8aa458, natsu: 0x6f9447, aki: 0xa89a58, hina: 0x8a9a5a, shogatsu: 0x9a8e60, fuyu: 0x9a8e60 },
@@ -225,6 +240,11 @@
       if (sugis.length) { const c = instC(coneCrown, leafM(), sugis), t = instC(new THREE.CylinderGeometry(0.15, 0.2, 2.6, 6, 1, true).translate(0, 1.3, 0), lam(0x5a4636), sugis);
         add("cone", c); root.add(t); ki([t, c], { model: "ki_sugi", mats: sugis, color: (sn) => LEAF.cone[sn] });
         for (const f of feats) if (f.kind === "sugi") { this.blockCircles.push([f.p[0], f.p[1], 0.4 * f.s]); item("杉並木", "街道の杉", f.p[0], f.p[1], 1.4, 26 * f.s); } }
+      // 道ばたの笹やぶ（sasa）
+      const sasas = feats.filter((f) => f.kind === "sasa").map((f) => place(f.p[0], E.elevLocal(...f.p) - 0.08, f.p[1], f.rot, f.s));
+      if (sasas.length) { const c = instC(sasaGeo, Object.assign(lam(0xffffff, { side: THREE.DoubleSide }), { name: "笹" }), sasas, LOD_SASA); // 名前「笹」：Godot の写実で細い株に替える印（tools/sasa.gd。7.2-10）
+        add("sasa", c);
+        feats.filter((f) => f.kind === "sasa").forEach((f, i) => { if (i % 12 === 0) item("笹やぶ", "道ばたの箱根竹", f.p[0], f.p[1], 0.9, 2 * f.s); }); }
       // 一里塚：塚（草の色）と、上の榎
       const ichi = feats.filter((f) => f.kind === "ichirizuka");
       const mm = ichi.map((f) => place(f.p[0], Math.min(...[[-4, 0], [4, 0], [0, -4], [0, 4], [0, 0]].map(([a, b]) => E.elevLocal(f.p[0] + a, f.p[1] + b))) - 0.5, f.p[1], f.rot, 1));
@@ -320,6 +340,7 @@
     },
   };
   const _pm = new THREE.Matrix4(), _fr = new THREE.Frustum(), LOD_D = window.EDO_DEV?.light ? [110, 350] : [200, 550]; // スマホ・タブレットでは、近くから簡単な形に（7.5-01）
+  K.semai = semai; // 狭い街道のすぐ脇の家か（正面の両端 a・b。town.js・lights.js・season.js）
   K.colorOf = colorOf; // 区分の地面の色（地図の外の山の塗り。outskirts.js）
   E.Kaido = K;
 })();

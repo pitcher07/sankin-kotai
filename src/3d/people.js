@@ -48,6 +48,9 @@
     yugyoji: (p) => { const hd = (p.parts || []).find((v) => v.k === "hondo"); if (!hd) return null; const fz = hd.z - (hd.d || 26) / 2;
       return (j) => [[j, 3], [-40 + j, 6], [-40 + j, fz - 3], [hd.x + j * 1.5, fz - 4.5]]; },
   };
+  // 三嶋大社（mishima.js）：鳥居 → 池の間 → 総門 → 楼門 → 舞殿の右をまわって拝殿の前へ
+  SANDO_PATH.taisha = (p) => { const at = (k) => (p.parts || []).find((v) => v.k === k), hd = at("haiden"), bd = at("buden"); if (!hd) return null; const zh = hd.z - (hd.d || 16) / 2 - 4, wb = bd ? (bd.w || 14) / 2 + 2 : 0;
+    return (j) => [[j, 3], [j * 0.6, 60], [j * 0.6, 185], ...(bd ? [[-wb + j * 0.5, bd.z - (bd.d || 13) / 2 - 2], [-wb + j * 0.5, bd.z + (bd.d || 13) / 2 + 1]] : []), [j * 2, zh]]; };
   const SANDO = new Map(); // 道 → { end（0 か 1）, path（ずれ j → 点の並び）, face（拝む向き） }
   for (const f of D.facilities.features) {
     const p = f.properties, mk = SANDO_PATH[p.kind]; if (!mk || !p.name) continue;

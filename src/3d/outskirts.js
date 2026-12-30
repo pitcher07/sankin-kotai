@@ -157,7 +157,9 @@
       }
     }
     if (OUTER_T) { const cg = new THREE.Color(), cf = new THREE.Color(), c = new THREE.Color();
-      E.Outskirts = { setSeason(sn) { cg.set(E.Kaido?.colorOf?.(5, sn) || "#a6b26c"); cf.set(E.Kaido?.colorOf?.(4, sn) || "#56603e");
+      E.Outskirts = {
+        tint: (sn) => [5, 4].flatMap((k) => new THREE.Color(E.Kaido?.colorOf?.(k, sn) || (k === 5 ? "#a6b26c" : "#56603e")).convertSRGBToLinear().toArray()), // 季節の草・林の色（Godot への書き出しで使う）
+        setSeason(sn) { cg.set(E.Kaido?.colorOf?.(5, sn) || "#a6b26c"); cf.set(E.Kaido?.colorOf?.(4, sn) || "#56603e"); cg.convertSRGBToLinear(); cf.convertSRGBToLinear(); // 地図の中の地面は画像（sRGB）で塗るので、頂点の色も同じ明るさに直す（2026-12-29 まで直さず、外の丘だけ白っぽかった）
         for (const gg of otGeoms) { const a = gg.attributes.color, fr = gg.userData.forest; for (let k = 0; k < fr.length; k++) { c.copy(cg).lerp(cf, fr[k]); a.setXYZ(k, c.r, c.g, c.b); } a.needsUpdate = true; } } };
       E.Outskirts.setSeason(E.Season?.current || "haru"); }
     g.name = "地図の外"; scene.add(E.freeze(g));

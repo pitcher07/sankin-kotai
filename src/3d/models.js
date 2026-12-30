@@ -20,6 +20,7 @@
     kakejaya: ["kakejaya"], hinaichi: ["hinaichi"], iori: ["iori", "hei", "komono"], jizo: ["jizo"], boji: ["boji"], dohyo: ["komono"], keijo: ["keijo", "hei"], kobashi: ["kobashi"],
     watashiba: ["watashiba"], kawakaisho: ["kawakaisho"], okido: ["okido"], ushigoya: ["ushigoya", "gyusha", "hei"],
     yugyoji: ["sanmon", "tera_shoro", "komono", "hei"], // 遊行寺（yugyoji.js）
+    taisha: ["tera_shoro", "komono", "hei"], tokinokane: ["tera_shoro"], // 三嶋大社・時の鐘（mishima.js）
     yashiki: ["yashiki_mon", "yashiki_bansho", "yashiki_nagaya", "yashiki_genkan", "yashiki_goten", "honjin_mon", "komono", "hei"], // 大名の上屋敷（yashiki.js。8.6-01）
     yashikimon: ["yashiki_mon", "yashiki_bansho", "yashiki_nagaya", "honjin_mon", "komono"], omotenagaya: ["yashiki_nagaya"], okugoten: ["yashiki_goten", "yashiki_genkan"], tsujiban: ["jishinban"], hikifune: ["fune_choki"], // 切絵図の敷地（shikichi.js。6.5-04）
     waki: ["waki_genkan", "waki_mon", "komono", "hei"], // 脇本陣（kind は honjin、term が脇本陣。waki.js）

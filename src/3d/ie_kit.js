@@ -133,7 +133,7 @@
     if (eave > H1 + 0.5 || s.facade !== "koshi") {
       hisashi(g, F, kaya ? "ita" : rk, fl.deep);
       if (fl.A && s.shopName) put(g, "kanban_kake", mat(F / 2, 0, 0)); // 看板懸け（看板の板と字は machiya.js）
-      if (fl.chaya) for (const [x, ry] of [[0.12, -Math.PI / 2], [F - 0.12, Math.PI / 2]]) put(g, "yoshizu", mat(x, 0, ry < 0 ? -1.05 : 0, ry, 0, 1.05)); // 茶屋の両わきの葭簀（壁から庇の先まで）
+      if (fl.yoshizu) for (const [x, ry] of [[0.12, -Math.PI / 2], [F - 0.12, Math.PI / 2]]) put(g, "yoshizu", mat(x, 0, ry < 0 ? -1.05 : 0, ry, 0, 1.05)); // 茶屋の両わきの葭簀（壁から庇の先まで）
     }
   }
   // 裏長屋：九尺の部屋（2.7m）を並べる。板葺き・勾配 0.38

@@ -1,6 +1,274 @@
 // 場面の一覧。tools/lib/scene_index.mjs が作る（手で書き換えない）。読む画面：src/dochu.html・src/3d/travel.js
 window.SCENE_INDEX = [
  {
+  "key": "mishima-shuku",
+  "kind": "宿場",
+  "title": "三島宿",
+  "lead": "宿場の場面 ― 上方見附から江戸方見附まで約2km。三嶋大社の門前町で、箱根の西の坂の下。本陣2・脇本陣3・問屋場1、旅籠74軒",
+  "km": [
+   -31.6,
+   -28.98
+  ],
+  "gates": [
+   -31.34,
+   -29.31
+  ],
+  "start": "torii",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "torii",
+    "label": "三嶋大社"
+   },
+   {
+    "key": "ike",
+    "label": "神池"
+   },
+   {
+    "key": "romon",
+    "label": "楼門"
+   },
+   {
+    "key": "haiden",
+    "label": "拝殿"
+   },
+   {
+    "key": "shinmachi",
+    "label": "新町橋"
+   },
+   {
+    "key": "honjin",
+    "label": "本陣の前"
+   },
+   {
+    "key": "toiya",
+    "label": "問屋場"
+   },
+   {
+    "key": "genbe",
+    "label": "源兵衛橋"
+   },
+   {
+    "key": "hirokoji",
+    "label": "六反田町"
+   },
+   {
+    "key": "senganhi",
+    "label": "千貫樋"
+   },
+   {
+    "key": "fuji",
+    "label": "富士を望む"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "上方見附",
+    "ll": [
+     138.905295,
+     35.115869
+    ],
+    "out": [
+     138.905204,
+     35.115818
+    ],
+    "km": -31.32
+   },
+   "edo": {
+    "side": "edo",
+    "label": "河原ヶ谷村の東の端",
+    "ll": [
+     138.928891,
+     35.122522
+    ],
+    "out": [
+     138.928994,
+     35.122556
+    ],
+    "km": -29.02
+   }
+  },
+  "mb": 3
+ },
+ {
+  "key": "nishikida",
+  "kind": "道中",
+  "title": "錦田の松並木",
+  "lead": "三島宿を出て山田川の橋を渡り、愛宕坂の石畳を上ると、初音ヶ原の台地に松並木がまっすぐ続く。道の両側に 28 里の一里塚。北に富士",
+  "km": [
+   -28.98,
+   -26.85
+  ],
+  "gates": null,
+  "start": "namiki",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "hashi",
+    "label": "山田川の橋"
+   },
+   {
+    "key": "atago",
+    "label": "愛宕社の鳥居"
+   },
+   {
+    "key": "saka",
+    "label": "愛宕坂を上る"
+   },
+   {
+    "key": "namiki",
+    "label": "松並木"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "錦田の一里塚"
+   },
+   {
+    "key": "fuji",
+    "label": "初音ヶ原の富士"
+   },
+   {
+    "key": "hatsune",
+    "label": "初音ヶ原の石畳"
+   },
+   {
+    "key": "yata",
+    "label": "谷田村の松並木"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "場面の端",
+    "ll": [
+     138.929698,
+     35.122809
+    ],
+    "out": [
+     138.9296,
+     35.122767
+    ],
+    "km": -28.94
+   },
+   "edo": {
+    "side": "edo",
+    "label": "場面の端",
+    "ll": [
+     138.946758,
+     35.133163
+    ],
+    "out": [
+     138.946859,
+     35.1332
+    ],
+    "km": -26.88
+   }
+  },
+  "mb": 2
+ },
+ {
+  "key": "yamanaka",
+  "kind": "道中",
+  "title": "山中新田と笹原",
+  "lead": "こわめし坂の石畳を上って笹原新田へ。一里塚と松並木を過ぎ、富士と駿河湾を見わたす上長坂を上って、山中城の跡のふもとの山中新田まで",
+  "km": [
+   -24,
+   -21
+  ],
+  "gates": null,
+  "start": "mura",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "mura",
+    "label": "山中新田の通り"
+   },
+   {
+    "key": "torii",
+    "label": "駒形諏訪神社の鳥居"
+   },
+   {
+    "key": "sokan",
+    "label": "宗閑寺"
+   },
+   {
+    "key": "jizo",
+    "label": "芝切地蔵"
+   },
+   {
+    "key": "sasa",
+    "label": "笹やぶの石畳"
+   },
+   {
+    "key": "fuji",
+    "label": "富士見平の富士"
+   },
+   {
+    "key": "kaminaga",
+    "label": "上長坂を下る"
+   },
+   {
+    "key": "umi",
+    "label": "三島と駿河湾を見おろす"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "笹原の一里塚"
+   },
+   {
+    "key": "sasahara",
+    "label": "笹原新田の通り"
+   },
+   {
+    "key": "miharashi",
+    "label": "見晴屋"
+   },
+   {
+    "key": "kowameshi",
+    "label": "こわめし坂を上る"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "場面の端",
+    "ll": [
+     138.973145,
+     35.144765
+    ],
+    "out": [
+     138.973046,
+     35.144726
+    ],
+    "km": -23.96
+   },
+   "edo": {
+    "side": "edo",
+    "label": "場面の端",
+    "ll": [
+     138.997102,
+     35.158312
+    ],
+    "out": [
+     138.997167,
+     35.158385
+    ],
+    "km": -21.04
+   }
+  },
+  "mb": 3.6
+ },
+ {
   "key": "hakone-shuku",
   "kind": "宿場",
   "title": "箱根宿と関所",

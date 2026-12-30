@@ -21,7 +21,7 @@
     for (const f of D.buildings.features) {
       const p = f.properties; if (p.facade !== "mise" || !["main", "major"].includes(p.street_grade)) continue;
       const q = f.geometry.coordinates[0].slice(0, 4).map((c) => E.toLocal(...c)), ix = q[3][0] - q[0][0], iz = q[3][1] - q[0][1], il = Math.hypot(ix, iz);
-      out.push({ q, inn: [ix / il, iz / il], F: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) });
+      out.push({ q, inn: [ix / il, iz / il], F: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), en: p.trade === "茶屋" && !!E.Kaido?.semai?.(q[0], q[1]) }); // en：狭い街道の茶屋（縁台が壁ぎわにあるので、鉢を置かない）
     }
     return out;
   }
@@ -143,7 +143,7 @@
   function buildGreens(fronts) {
     const pot = merge([new THREE.CylinderGeometry(0.17, 0.13, 0.28, 8).translate(0, 0.14, 0)]), bush = new THREE.SphereGeometry(0.28, 7, 5).scale(1, 0.85, 1).translate(0, 0.5, 0);
     const pm = [];
-    fronts.forEach(({ q, inn }, i) => { if (i % 4) return; for (const u of [0.15, 0.85]) {
+    fronts.forEach(({ q, inn, en }, i) => { if (i % 4 || en) return; for (const u of [0.15, 0.85]) {
       const x = q[0][0] + (q[1][0] - q[0][0]) * u - inn[0] * 0.35, z = q[0][1] + (q[1][1] - q[0][1]) * u - inn[1] * 0.35;
       if (/,godot\b/.test(location.hash)) { (E.Hachi = E.Hachi || []).push([x, E.elevLocal(x, z), z, Math.atan2(-inn[0], -inn[1])].map((v) => +v.toFixed(3))); continue; } // Godot へ書き出すときは置く所だけ（tools/shina.gd が作りこんだ鉢植えを描く。6.5-28）
       pm.push(new THREE.Matrix4().makeTranslation(x, E.elevLocal(x, z), z)); } });
@@ -199,7 +199,7 @@
     // 置く所
     const pots = [[], [], []], Y = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), S = new THREE.Vector3(1, 1, 1), V = new THREE.Vector3();
     const put = (x, z) => { if (E.isWaterAt?.(x, z)) return; const s = 0.9 + rr() * 0.25; pots[Math.floor(rr() * 3)].push(new THREE.Matrix4().compose(V.set(x, E.elevLocal(x, z), z), Q.setFromAxisAngle(Y, rr() * 6.28), S.set(s, s, s))); };
-    fronts.forEach(({ q, inn }, i) => { if (i % 4 !== 2) return; const u = 0.3 + rr() * 0.4; put(q[0][0] + (q[1][0] - q[0][0]) * u - inn[0] * 0.4, q[0][1] + (q[1][1] - q[0][1]) * u - inn[1] * 0.4); });
+    fronts.forEach(({ q, inn, en }, i) => { if (i % 4 !== 2 || en) return; const u = 0.3 + rr() * 0.4; put(q[0][0] + (q[1][0] - q[0][0]) * u - inn[0] * 0.4, q[0][1] + (q[1][1] - q[0][1]) * u - inn[1] * 0.4); });
     for (const f of D.buildings.features) { if (f.properties.kind !== "nagaya" || rr() > 0.33) continue;
       const q = f.geometry.coordinates[0].slice(0, 4).map((c) => E.toLocal(...c)), ix = q[3][0] - q[0][0], iz = q[3][1] - q[0][1], il = Math.hypot(ix, iz), u = 0.1 + rr() * 0.8;
       put(q[0][0] + (q[1][0] - q[0][0]) * u - ix / il * 0.25, q[0][1] + (q[1][1] - q[0][1]) * u - iz / il * 0.25); }
