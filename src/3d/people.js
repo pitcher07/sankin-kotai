@@ -523,6 +523,7 @@
       for (const b of E.Boats?.list || []) { // 舟：艫（とも）に立って櫓をこぐ船頭。猪牙舟には座った客、屋根舟には客2人、渡し舟には客を数人
         const ride = (o, t) => { const a = sitter(b.x, b.y, b.z, b.yaw, t, { ride: b, rank: b.rank, ...o }); return a; };
         ride({ sit: false, row: true, rz: -b.L / 2 + 0.6, rx: 0.1, ry: 0.42, role: "船頭", scarf: rnd() < 0.5 }, 0.2);
+        if (b.kind === "takase") { ride({ sit: false, row: true, rz: b.L / 2 - 1.9, rx: -0.2, ry: 0.42, role: "船頭", scarf: true }, 0.2); ride({ rz: 2.2, rx: 0.2, ry: 0.42, role: "船頭" }, 0.2); } // 高瀬舟：船頭を含む4人のうち、舳先の竿・艫・中乗り
         if (b.kind === "choki") ride({ rz: 0.3, rx: 0, ry: 0.42, face: 0 }, rnd() < 0.3 ? 0.5 : 0.96);
         if (b.kind === "yane") { ride({ rz: 0.6, rx: -0.3, ry: 0.42, face: Math.PI / 2 }, 0.5); ride({ rz: -0.3, rx: 0.3, ry: 0.42, face: -Math.PI / 2 }, 0.96); }
         if (b.kind === "watashi" || b.kind === "umabune") ride({ sit: false, row: true, rz: b.L / 2 - 1.3, rx: -0.3, ry: 0.42, role: "船頭", scarf: rnd() < 0.5 }, 0.2); // 舳先で竿をさす船頭（竿は boats.js）

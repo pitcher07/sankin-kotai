@@ -42,10 +42,10 @@
     return new THREE.Mesh(g, [DECK, HULL]);
   }
   const bx = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
-  function boatMesh(kind) {
+  function boatMesh(kind, ni) {
     // 渡し舟（watashi）は旅人を乗せる小船（馬入の渡しの小船は長さ5間2尺〈約9.7m〉・20人ほど）。馬船（umabune）は馬が荷を積んだまま横向きに乗る大きな舟（平田船は長さ7間〈約13m〉・幅9尺〈約2.7m〉）。
     // 大きさは国交省「東海道への誘い 川」1201 の馬入の渡しの解説から。形は創作
-    const g = new THREE.Group(), T = { choki: [7.5, 1.2], nitari: [9.0, 2.0], yane: [8.0, 1.9], watashi: [10.0, 2.4], umabune: [12.5, 3.0] }[kind], L = T[0], Bm = T[1];
+    const g = new THREE.Group(), T = { choki: [7.5, 1.2], nitari: [9.0, 2.0], yane: [8.0, 1.9], watashi: [10.0, 2.4], umabune: [12.5, 3.0], takase: [13.2, 1.9] }[kind], L = T[0], Bm = T[1];
     g.add(hull(L, Bm, 0.42));
     for (const s of [-1, 1]) g.add(bx(0.08, 0.12, L * 0.7, HULL, s * (Bm / 2 - 0.04), 0.48, -L * 0.05)); // 舷（ふなべり）
     // 櫓：艫から斜め後ろの水へ下ろす
@@ -63,11 +63,15 @@
       g.add(bx(Bm - 0.3, 0.05, L * 0.62, DECK, 0, 0.44, 0.1));
       for (const z of [-2.2, -0.6, 1.0, 2.6]) g.add(bx(Bm - 0.2, 0.08, 0.12, HULL, 0, 0.5, z));
     }
+    if (kind === "takase") { // 高瀬舟（富士川の笹舟。長さ 13〜13.5m・幅 1.6〜2.1m。富士市の解説）：細長い平底で、舳先が高く反る。中ほどに米俵か塩の俵を積む
+      const he = bx(Bm * 0.3, 0.07, 1.9, HULL, 0, 0.58, L / 2 - 0.7); he.rotation.x = -0.26; g.add(he); // 反り上がった舳先
+      if (ni) for (let i = 0; i < 12; i++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 7).rotateZ(Math.PI / 2), ni === "shio" ? MUSHIRO : BALE); m.position.set(i < 8 ? (i % 2 ? 0.38 : -0.38) : (i % 2 ? 0.2 : -0.2), i < 8 ? 0.66 : 1.05, -2.2 + (i < 8 ? Math.floor(i / 2) : (i - 8) * 0.75 + 0.4) * 0.56); g.add(m); }
+    }
     if (kind === "umabune") { // 馬船：馬を横向きに立たせる広い床板。両端に低い横木（馬が落ちないよう、床の縁に低い板）
       g.add(bx(Bm - 0.3, 0.05, L * 0.7, DECK, 0, 0.44, 0.1));
       for (const s of [-1, 1]) g.add(bx(0.06, 0.3, L * 0.62, HULL, s * (Bm / 2 - 0.12), 0.6, 0.1));
     }
-    if (kind === "watashi" || kind === "umabune") { // 渡しの船頭の竿：舳先の船頭が持ち、川底を突いて舟を押す（update で動かす）
+    if (kind === "watashi" || kind === "umabune" || kind === "takase") { // 渡しの船頭の竿：舳先の船頭が持ち、川底を突いて舟を押す（update で動かす）
       const sao = new THREE.Group(); sao.position.set(-0.55, 1.5, L / 2 - 1.3); sao.rotation.z = -0.3;
       sao.add(bx(0.05, 4.8, 0.05, POLE, 0, -1.2, 0)); g.add(sao); g.userData.sao = sao;
     }
@@ -113,14 +117,21 @@
     if (lt < F.wait) { // 待つ：着いたときの向き・がわから、出るときの向き・がわへ（はじめの 12 秒で回る）
       const k = ease(Math.min(1, lt / 12)); q = from; lane = -dir * F.lane + (2 * dir * F.lane) * k;
       const y0 = yawOf(-dir); let d = yawOf(dir) - y0; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw = y0 + d * k;
-    } else { const k = ease((lt - F.wait) / F.cross); q = from + dir * k; lane = dir * F.lane; yaw = yawOf(dir); }
+    } else { const k = ease((lt - F.wait) / F.cross); q = from + dir * k; lane = dir * F.lane; yaw = yawOf(dir);
+      // 急な流れ（nagare_m。富士川）：舳先を川上へ少し向けたまま、川下へふくらんで渡る。岸の近くで綱に引かれて舟着きへ戻る（岸に着く前の 1/4 で戻る）
+      if (F.nagare) { const t = (lt - F.wait) / F.cross, f = Math.sin(Math.PI * Math.pow(t, 1.35)); lane += F.nagare * f * f; yaw -= dir * Math.sign(F.nagare) * 0.34 * Math.sin(Math.PI * Math.min(1, t * 1.15)) * (t < 0.87 ? 1 : 0); } }
     b.x = F.A[0] + F.u[0] * F.len * q + F.n[0] * lane; b.z = F.A[1] + F.u[1] * F.len * q + F.n[1] * lane; b.yaw = yaw;
   }
+  // 川筋の線を下る（高瀬舟）
+  function kudariStep(b, dt) { const K = b.kudari; K.s += K.v * dt; if (K.s >= K.len.at(-1)) K.s = 0;
+    const P = (s) => { let i = 1; while (i < K.len.length - 1 && K.len[i] < s) i++; const u = Math.max(0, Math.min(1, (s - K.len[i - 1]) / (K.len[i] - K.len[i - 1] || 1))), a = K.pts[i - 1], c = K.pts[i]; return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u]; };
+    const a = P(Math.max(0, K.s - 14)), c = P(Math.min(K.len.at(-1), K.s + 14)), l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, u = [(c[0] - a[0]) / l, (c[1] - a[1]) / l], p = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], off = K.off + Math.sin(b.t * 0.11) * 3;
+    b.x = p[0] - u[1] * off; b.z = p[1] + u[0] * off; b.yaw = Math.atan2(u[0], u[1]) + Math.sin(b.t * 0.23) * 0.06; }
   // 舟 b が岸 k に着いて乗れるようになるまでの秒（止まって客を乗せている間なら 0）
   const etaTo = (b, k) => { const F = b.ferry; if (b.dock === k) return 0; if (b.dock !== null) return b.dockLeft + F.cross; return b.next === k ? b.eta : b.eta + F.wait + F.cross; };
   const ferries = [];
   E.Boats = {
-    list, ferries, etaTo,
+    list, ferries, etaTo, mesh: boatMesh,
     // 浜に上げた舟と網干し（scene.hama。2026-11-27 小田原宿の千度小路の浜。tools/lib/jokamachi.mjs）：[{ kind: "fune"｜"ami", ll, yaw }]。動かない。
     // 舟は猪牙舟の形（長さ 7.5m）を浜の地面に置き、舳先を海へ向けて少し傾ける（櫓は外す）。網干しは2本の柱と横木に、網（黒い目の粗い布）を掛けた台
     initBeached(scene, items) {
@@ -144,12 +155,20 @@
           // 出る時刻のずらし方：渡し舟どうしは周期を等しく分け（どの岸でも次の渡し舟までの待ちが同じ長さになるように）、馬船はその間に入れる
           const offset = kind === "watashi" ? (i / nw) * T : ((i - nw + 0.5) / Math.max(nu, nw)) * T;
           // n：往き（a→b）の右がわ。3D は x＝東・z＝南なので、進む向き u の右は (-u.z, u.x)
-          const b = { kind, g, L, x: 0, z: 0, yaw: 0, y: E.WATER_LEVEL - 0.6, rank: i === 0 ? 0.1 : kind === "umabune" ? 0.5 : 0.3 + i * 0.05, t: 0, fr: F0, ferry: { A, u, n: [-u[1], u[0]], len, lane: 2.8, cross, wait, offset } };
+          const b = { kind, g, L, x: 0, z: 0, yaw: 0, y: E.WATER_LEVEL - 0.6, rank: i === 0 ? 0.1 : kind === "umabune" ? 0.5 : 0.3 + i * 0.05, t: 0, fr: F0, ferry: { A, u, n: [-u[1], u[0]], len, lane: 2.8, cross, wait, offset, ...(fr.nagare_m ? { nagare: fr.nagare_m * (fr.nagare || 1) } : {}) } };
           ferryStep(b); list.push(b); F0.boats.push(b); group.add(g); n++;
         });
       }
       scene.add(group); return n;
     },
+    // 高瀬舟（scene.takase。富士川の舟運。10.1-06。2026-12-31）：[{ line_ll（上流 → 下流）, n, speed, source }]。川筋の線を、荷を積んで下る。下の端まで来たら上から出直す
+    // 線からのずれ（off）と舟どうしの間（s）は舟ごと。急な流れなので櫓はこがず、舳先と艫の竿で向きを直す
+    initTakase(scene, list0) {
+      const group = new THREE.Group(); group.name = "高瀬舟"; let n = 0;
+      for (const t of list0) { const pts = t.line_ll.map((p) => E.toLocal(...p)), len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+        for (let i = 0; i < (t.n || 2); i++) { const { g, L } = boatMesh("takase", "kome"); g.userData.ro.visible = false;
+          const b = { kind: "takase", g, L, x: 0, z: 0, yaw: 0, y: E.WATER_LEVEL - 0.6, rank: 0.2 + i * 0.12, t: i * 3.7, kudari: { pts, len, s: (i + 0.3) / (t.n || 2) * len.at(-1), v: t.speed || 2.4, off: (i % 3 - 1) * 5 } }; list.push(b); group.add(g); kudariStep(b, 0); n++; } }
+      scene.add(group); return n; },
     init(scene) {
       buildField(); if (!spots.length) return 0;
       const group = new THREE.Group(); group.name = "川の舟";
@@ -167,6 +186,11 @@
       for (const b of list) {
         b.g.visible = b.rank <= Math.max(0.15, frac) || b === E.Watashi?.riding?.b; // 足軽が乗っている舟は、夜になっても消さない
         b.t += dt;
+        if (b.tome) continue; // つないだ舟（initBeached の uku）
+        if (b.kudari) { // 川を下る高瀬舟
+          kudariStep(b, dt); b.y = E.WATER_LEVEL - 0.6 + Math.sin(b.t * 1.7) * 0.04; b.g.position.set(b.x, b.y - 0.1, b.z); b.g.rotation.set(Math.sin(b.t * 1.3) * 0.018, b.yaw, Math.sin(b.t * 1.6) * 0.02, "YXZ");
+          const sao = b.g.userData.sao; if (sao) { const p = (b.t / 4) % 1; sao.rotation.x = p < 0.7 ? -0.2 + 0.7 * (p / 0.7) : 0.5 - 0.7 * ((p - 0.7) / 0.3); }
+          const B = E.bounds; if (b.x < B.minX + 4 || b.x > B.maxX - 4 || b.z < B.minZ + 4 || b.z > B.maxZ - 4) b.g.visible = false; continue; }
         if (b.ferry) { // 渡し舟：決まった2点の間を行き来する
           const y0 = b.yaw; ferryStep(b); b.dyaw = b.yaw - y0; b.y = E.WATER_LEVEL - 0.6 + Math.sin(b.t * 1.3) * 0.03;
           b.g.position.set(b.x, b.y - 0.12, b.z); b.g.rotation.set(Math.sin(b.t * 0.9) * 0.012, b.yaw, Math.sin(b.t * 1.1) * 0.015, "YXZ");
@@ -199,7 +223,7 @@
     // 点 (x, y, z) にある舟の用語（glossary.js）
     pick(x, y, z) {
       for (const b of list) { if (!b.g.visible) continue; const rx = x - b.x, rz = z - b.z, al = rx * Math.sin(b.yaw) + rz * Math.cos(b.yaw), sd = rx * Math.cos(b.yaw) - rz * Math.sin(b.yaw);
-        if (Math.abs(al) < b.L / 2 && Math.abs(sd) < (b.kind === "watashi" ? 1.3 : b.kind === "umabune" ? 1.6 : 1.1) && y < b.y + 2.2) return { term: { choki: "猪牙舟", nitari: "荷足舟", yane: "屋根舟", watashi: "渡し舟", umabune: "馬船" }[b.kind] }; }
+        if (Math.abs(al) < b.L / 2 && Math.abs(sd) < (b.kind === "watashi" ? 1.3 : b.kind === "umabune" ? 1.6 : 1.1) && y < b.y + 2.2) return { term: { choki: "猪牙舟", nitari: "荷足舟", yane: "屋根舟", watashi: "渡し舟", umabune: "馬船", takase: "高瀬舟" }[b.kind] }; }
       return null;
     },
   };

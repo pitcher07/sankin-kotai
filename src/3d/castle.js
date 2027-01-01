@@ -115,9 +115,20 @@
 
   // ---------- 櫓 ----------
   // p.hira：かぎの手に折れた平櫓。なければ二重櫓（桁行 6間・梁間 4間）。p.dai_m＝石垣の台の高さ（地面の高い所から。なければ 1.2m）
+  // p.tiers＝3：三重櫓（沼津城の本丸。10.1-03。2026-12-30）。一重目（14.6×10.7m）の上に、二重櫓をそのまま載せた形（近くの形も上の2重は Blender の二重櫓、一重目と石垣はここの図形）。大きさ・形は創作
+  const Y3 = { w: 14.6, d: 10.7, up: 5.0 };
+  function yagura3(p, ground) {
+    const g = new THREE.Group(), T = new THREE.Group(), { w, d, up } = Y3, hs = sampleBox(ground, -w / 2, w / 2, -d / 2, d / 2), lo = Math.min(...hs) - 0.6, B = Math.max(...hs) + (p.dai_m || 3);
+    stoneBase(T, w + 0.6, d + 0.6, 0, 0, lo - B, 0, 0.9);
+    walls(T, w, d, 0, 0, 0, 4.4, { f: [-5.6, -3.2, -0.9, 0.9, 3.2, 5.6], b: [-4.4, 0, 4.4], l: [-3, 0, 3], r: [-3, 0, 3] }, 1.9, 1.15);
+    skirt(T, w / 2 + 1.6, d / 2 + 1.6, 5.9, 3.95, 3.5, 5.5); T.position.y = B; g.add(T);
+    const U = yagura({ dai_m: 0.01, upper: true }, () => 0); U.position.y = B + up - 0.01; g.add(U);
+    return g;
+  }
   function yagura(p, ground = () => 0) {
+    if (p.tiers === 3) return yagura3(p, ground);
     const g = new THREE.Group(), Y = new THREE.Group(), w = 12.4, d = p.hira ? 10.4 : 8.5, hs = sampleBox(ground, -w / 2, w / 2, -d / 2, d / 2), lo = Math.min(...hs) - 0.6, B = Math.max(...hs) + (p.dai_m || 1.2);
-    stoneBase(Y, w, d, 0, 0, lo - B, 0, 0.5);
+    if (!p.upper) stoneBase(Y, w, d, 0, 0, lo - B, 0, 0.5); // upper：三重櫓の上の2重（石垣なし）
     if (p.hira) {
       walls(Y, 11.8, 4.9, 0, -2.45, 0, 3.6, { f: [-4.2, -1.4, 1.4, 4.2] }, 1.8, 1.0); walls(Y, 4.9, 9.8, -3.45, 0, 0, 3.6, { l: [-3.2, 0.2, 3] }, 1.8, 1.0);
       irimoya(Y, 7.05, 3.6, 3, 5.6, 5.5, 0, -2.45); irimoya(Y, 4.85, 3.6, 3, 5.56, 3.3, -3.45, 1.2, true);
@@ -128,12 +139,12 @@
       for (const s of [-1, 1]) shachi(Y, s * 3.7, 12, 0);
     }
     Y.position.y = B; const far = new THREE.Group(); far.add(Y); const n = p.hira ? "yagura_hira" : "yagura";
-    g.add(SW(far, [n], () => P(n, { y: B, ground: (x, z) => Math.min(ground(x, z), lo + 0.15) }), 250));
+    g.add(SW(far, [n], () => P(n, { y: B, ground: (x, z) => Math.min(ground(x, z), lo + 0.15), ...(p.upper ? { drop: ["dodai_*"] } : {}) }), 250));
     return g;
   }
   FA.kinds.yagura = yagura;
-  FA.blockOf.yagura = (p) => (p.hira ? [[-6.7, 6.7, -5.7, 5.7]] : [[-6.7, 6.7, -4.8, 4.8]]);
-  FA.gloss.yagura = (p) => ["隅櫓", p.hira ? 8 : 15, 7, 0, p.name]; // 「櫓」は舟の櫓（ろ）として用語辞書にあるので、城の櫓は「隅櫓」
+  FA.blockOf.yagura = (p) => (p.tiers === 3 ? [[-Y3.w / 2 - 0.9, Y3.w / 2 + 0.9, -Y3.d / 2 - 0.9, Y3.d / 2 + 0.9]] : p.hira ? [[-6.7, 6.7, -5.7, 5.7]] : [[-6.7, 6.7, -4.8, 4.8]]);
+  FA.gloss.yagura = (p) => [p.tiers === 3 ? "三重櫓" : "隅櫓", p.tiers === 3 ? 22 : p.hira ? 8 : 15, 7, 0, p.name]; // 「櫓」は舟の櫓（ろ）として用語辞書にあるので、城の櫓は「隅櫓」
 
   // ---------- 城門 ----------
   // gate＝"korai"（高麗門：鏡柱2本に切妻屋根、控柱の上にも小さな切妻屋根）、"yagura"（櫓門：左右の石垣の上に白壁の櫓を渡し、その下を門にする）。
@@ -282,15 +293,18 @@
       E.bridgeDecks.push({ A, ux, uz, L, w: (p.span_m || 5) - 0.3, T: 0, yAt: (t) => (t < R ? g0 + (top - g0) * (t / R) : t > 1 - R ? g1 + (top - g1) * ((1 - t) / R) : top) }); }
     const GY = (x, z) => (E.groundMeshY || E.elevLocal)(x, z); // 地面の三角形の上の高さ（ground.js）
     // 水面：多角形を三角形に分けて水面の高さに張る。波の模様は海・川の水面（ground.js）と同じ写し方（同じ画像・同じ流れ）。下が透けないよう不透明
-    const wv = [], wuv = [], wi = [];
-    for (const m of MOATS) {
+    // 沼（ponds の numa。浮島沼。10.1-04）は、空の広く映る水なので、堀より明るい色の別の面にする
+    for (const numa of [false, true]) { const wv = [], wuv = [], wi = [];
+    for (const m of MOATS) { if (!!m.numa !== numa) continue;
       const base = wv.length / 3, tri = THREE.ShapeUtils.triangulateShape(m.P.map(([x, z]) => new THREE.Vector2(x, z)), []);
       for (const [x, z] of m.P) { wv.push(x, m.level, z); wuv.push((x - (B.minX - O)) / (W + 2 * O), ((B.maxZ + O) - z) / (H + 2 * O)); }
       for (const t of tri) wi.push(base + t[0], base + t[1], base + t[2]);
     }
+    if (!wi.length) continue;
     const wg = new THREE.BufferGeometry(); wg.setAttribute("position", new THREE.Float32BufferAttribute(wv, 3)); wg.setAttribute("uv", new THREE.Float32BufferAttribute(wuv, 2)); wg.setIndex(wi); wg.computeVertexNormals();
-    const water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial(E.waterTexture ? { map: E.waterTexture, color: 0xb8c4b4, side: THREE.DoubleSide } : { color: 0x4f6a62, side: THREE.DoubleSide }));
-    water.name = "堀の水面"; grp.add(water);
+    const water = new THREE.Mesh(wg, new THREE.MeshLambertMaterial(E.waterTexture ? { map: E.waterTexture, color: numa ? new THREE.Color(1.5, 1.56, 1.5) : 0xb8c4b4, side: THREE.DoubleSide } : { color: 0x4f6a62, side: THREE.DoubleSide }));
+    if (E.waterNormal) water.userData.normalMat = E.waterNormal; // 冬の雪を水面に積もらせない（ground.js の水面と同じ。10.1-11）
+    water.name = numa ? "沼の水面" : "堀の水面"; grp.add(water); }
     // 縁：石垣（bank＝ishigaki。水の中から地面より 15cm 上まで、陸がわへ厚み 0.9m の天端）か、土の土手（dote。陸の縁から水の中へ 2.8m かけて下る草の斜面。縁の外 0.5m も草で覆う）
     const gv = [], gvAll = gv, gvPond = []; // gvPond：池の土手（まわりの草地になじむ、少し暗い草の色）
     // 石垣は 20m ほどの区切りごとに1つの組にし、近くでは Blender の堀の石垣（mizu の dodai_hori を 1m ずつ）に差しかえる（4.7-08）。
@@ -302,6 +316,14 @@
       merger.add(new THREE.Group().add(E.Models.swap(G, ["mizu"], () => { const N = new THREE.Group();
         // 区切りは縁の地面の高さに沿って傾けて置き、石は今の図形と同じ石の質感の画像つきの材質にする（用水と同じ。2026-11-22）
         for (const e of c.edges) E.Models.along(N, "mizu", e.a, e.b, null, { only: ["dodai_hori"], ground: (x, z) => Math.min(GY(x, z), e.bed), yAt: e.top, mats: { stone: stoneMats[0] } });
+        // 堀が陸へ食いこむ角（入り隅）：部品の石垣は上ほど陸がわへ 0.6m 引っこむ（勾配）ので、2つの面の間が上へ行くほど三角にあく。2枚の三角の面でうめる（2026-12-30 沼津城）
+        // 地面の高さが変わる所では、1m ごとの石垣が別々に傾き、つなぎ目が三角にあいて奥の地面が見える。石垣のすぐ裏に、同じ勾配の石の面を1枚入れておく
+        { const v = [], uv = [], D = 3.15, w = 0.6;
+          for (const e of c.edges) { const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]), n = Math.max(1, Math.round(L)), Q = Array.from({ length: n + 1 }, (_, i) => { const p = [e.a[0] + ((e.b[0] - e.a[0]) * i) / n, e.a[1] + ((e.b[1] - e.a[1]) * i) / n], y = e.top(p) + 0.12, at = (o, yy) => [p[0] + e.n[0] * o, yy, p[1] + e.n[1] * o]; return [at(0.08, Math.min(y - D, e.bed)), at(w + 0.08, y), (L * i) / n, y]; });
+            for (let i = 0; i < n; i++) { const [a0, a1, ua, ya] = Q[i], [b0, b1, ub, yb] = Q[i + 1]; v.push(...a0, ...b0, ...b1, ...a0, ...b1, ...a1); uv.push(ua, ya - D, ub, yb - D, ub, yb, ua, ya - D, ub, yb, ua, ya); } }
+          for (const k of c.kado) { const o = w / Math.max(0.35, 1 + k.n[0] * k.m[0] + k.n[1] * k.m[1]), y = k.y + 0.15, T = [k.p[0], Math.min(y - D, k.bed), k.p[1]], A = [k.p[0] + k.n[0] * w, y, k.p[1] + k.n[1] * w], M = [k.p[0] + (k.n[0] + k.m[0]) * o, y, k.p[1] + (k.n[1] + k.m[1]) * o], C = [k.p[0] + k.m[0] * w, y, k.p[1] + k.m[1] * w];
+          v.push(...T, ...A, ...M, ...T, ...M, ...C); uv.push(0.5, 0, 0, D, 0.6, D, 0.5, 0, 0.6, D, 1.2, D); }
+          const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); N.add(new THREE.Mesh(g, stoneMats[0])); }
         return N; }, 80))); };
     for (const m of MOATS) {
       const P = m.P, n = P.length; let A = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; A += a[0] * b[1] - b[0] * a[1]; }
@@ -332,11 +354,14 @@
           if (Lc > 0.05 && cr * side > 1e-6 && !(m.pond && E.Sawa?.near(b[0], b[1], 0.4))) { const gv = m.pond ? gvPond : gvAll; const mx = (sgn * -(c[1] - b[1])) / Lc, mz = (sgn * (c[0] - b[0])) / Lc; gv.push(b[0], tb, b[1], ib[0], lv, ib[1], b[0] - mx * 2.8, lv, b[1] - mz * 2.8); }
         } else {
           const ta = top(a) + 0.15, tb = top(b) + 0.15, a2 = [a[0] + nx * 0.9, a[1] + nz * 0.9], b2 = [b[0] + nx * 0.9, b[1] + nz * 0.9], u0 = run, u1 = run + L; run = u1;
-          if (!cur || cur.len > CH) { flush(); cur = { v: [[], [], []], uv: [[], [], []], edges: [], len: 0 }; }
+          if (!cur || cur.len > CH) { flush(); cur = { v: [[], [], []], uv: [[], [], []], edges: [], kado: [], len: 0 }; }
           const k3 = i % 3, quad = (Q, UV) => { for (const k of [0, 1, 2, 0, 2, 3]) { cur.v[k3].push(...Q[k]); cur.uv[k3].push(...UV[k]); } };
           // 近くの石垣の向き：部品の +z（天端の側）が陸がわ（nx, nz）を向くように、線の向きを決める
           const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, fw = -uz * nx + ux * nz > 0;
-          cur.edges.push({ a: fw ? a : b, b: fw ? b : a, top, bed }); cur.len += L;
+          cur.edges.push({ a: fw ? a : b, b: fw ? b : a, top, bed, n: [nx, nz] }); cur.len += L;
+          { let j = (i + 1) % n, c = P[(j + 1) % n]; while (Math.hypot(c[0] - b[0], c[1] - b[1]) < 0.05 && j !== i) { j = (j + 1) % n; c = P[(j + 1) % n]; } // 次の辺が水の側へ折れる角（入り隅。土手の角の三角とは逆の向き）
+            const Lc = Math.hypot(c[0] - b[0], c[1] - b[1]), cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), side = (b[0] - a[0]) * nz - (b[1] - a[1]) * nx;
+            if (Lc > 0.05 && (cr * side) / (L * L * Lc) < -0.05) cur.kado.push({ p: b, y: top(b), bed, n: [nx, nz], m: [(sgn * -(c[1] - b[1])) / Lc, (sgn * (c[0] - b[0])) / Lc] }); }
           quad([[a[0], bed, a[1]], [b[0], bed, b[1]], [b[0], tb, b[1]], [a[0], ta, a[1]]], [[u0, bed], [u1, bed], [u1, tb], [u0, ta]]); // 水がわの面
           quad([[a[0], ta, a[1]], [b[0], tb, b[1]], [b2[0], tb, b2[1]], [a2[0], ta, a2[1]]], [[u0, 0], [u1, 0], [u1, 0.9], [u0, 0.9]]); // 天端
           quad([[a2[0], ta, a2[1]], [b2[0], tb, b2[1]], [b2[0], tb - 1.2, b2[1]], [a2[0], ta - 1.2, a2[1]]], [[u0, ta], [u1, tb], [u1, tb - 1.2], [u0, ta - 1.2]]); // 陸がわの面（地面の下へ）
@@ -369,8 +394,8 @@
     scene.add(grp);
     // 用語の札（glossary.js）：堀は縁の点ごと（15m おき）、土塁は線の点ごと
     const items = E.Kaido?.glossaryItems; if (items) {
-      for (const m of MOATS) { if (m.pond) continue; let last = null; for (const p of m.P) { if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 15) continue; last = p;
-        items.push({ it: { type: "fac", x: p[0], z: p[1], r: 9, top: 1.5, y: m.level - 0.5, info: { term: "堀", name: m.name } }, xs: [p[0] - 9, p[0] + 9], zs: [p[1] - 9, p[1] + 9] }); } }
+      for (const m of MOATS) { if (m.pond && !m.numa) continue; let last = null; for (const p of m.P) { if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 15) continue; last = p;
+        items.push({ it: { type: "fac", x: p[0], z: p[1], r: 9, top: 1.5, y: m.level - 0.5, info: { term: m.numa ? m.term : "堀", name: m.name } }, xs: [p[0] - 9, p[0] + 9], zs: [p[1] - 9, p[1] + 9] }); } }
       for (const d of DORUI) for (let i = 0; i < d.P.length - 1; i++) { const a = d.P[i], b = d.P[i + 1], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
         for (let k = 0; k < n; k++) { const x = a[0] + ((b[0] - a[0]) * k) / n, z = a[1] + ((b[1] - a[1]) * k) / n, r = d.width_m / 2;
           items.push({ it: { type: "fac", x, z, r, top: d.height_m + 0.3, y: E.elevLocal(x, z) - 0.3, info: { term: "土塁", name: d.name } }, xs: [x - r, x + r], zs: [z - r, z + r] }); } } }

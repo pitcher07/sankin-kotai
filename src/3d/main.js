@@ -107,11 +107,13 @@
   }
   document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { setView(b.dataset.view); b.blur(); }));
   // ---------- 歩く（足軽の目線）----------
+  if (SC?.kawagishi?.length || SC?.hayase?.length) E.Kawagishi.build(scene, SC.kawagishi || [], SC.hayase || []); // 川岸の蛇籠・杭・牛、つないだ高瀬舟、早瀬の白波（kawagishi.js。10.1-06）
   E.Walk.init(camera, renderer.domElement, controls, document.getElementById("walkhud")); mark("歩ける所");
   E.Travel.init(document.getElementById("travel")); // 町の出口で前後の町へ移る案内（4.5-02）
   if (!SC || SC.boats) E.Boats.init(scene); // 川の往来（舟。船頭・客は People.build で乗せる）
   if (SC?.ferries?.length) { E.Boats.initFerries(scene, SC.ferries); E.Watashi?.init(document.getElementById("watashi")); } // 渡し舟（橋のない川。六郷の渡し・馬入の渡し）と、舟に乗って渡る案内（watashi.js）
   if (SC?.hama?.length) E.Boats.initBeached(scene, SC.hama); // 浜に上げた舟・網干し（小田原宿の千度小路の浜。2026-11-27）
+  if (SC?.takase?.length) E.Boats.initTakase(scene, SC.takase); // 川を下る高瀬舟（富士川。10.1-06）
   mark("舟"); const pi = E.People.build(scene); mark("人"); // 人と犬の往来（立ち止まる人の置き場所を、歩ける所の判定で確かめるので Walk.init のあと）
   E.Season.init(scene); // 季節もの（門松・簾・木・雪）
   { const li = E.Lights.init(); scene.add(li.bodies); } // 夜の灯り（光は style.js で足し描き）
@@ -120,9 +122,9 @@
   // 今の視点が地面近くならその場から、高い所からなら越後屋の前から歩き始める
   // 地面に近い視点（30m より低い）なら、その場か近くの立てる所（60m 内）から、見ている向きのまま歩き始める。
   // 前は 4m より低いときだけその場からで、それより高い視点（馬入の渡し場の 4m の視点）では場面の始めの視点まで飛んでいた（2026-11-20 ユーザーの指摘）
-  function walkNear(p) {
+  function walkNear(p, dir) {
     for (let r = 0; r <= 60; r += 2) { const n = r ? Math.max(8, Math.round(r * 1.5)) : 1;
-      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; if (E.Walk.enter([p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r])) return true; } }
+      for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; if (E.Walk.enter([p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r], dir)) return true; } }
     return false;
   }
   // 指で選んだ所（画面が小さく、ねらいが 50m ほどずれる）は、近くの道の上に立ち、道の向きのうち今見ている向きに近いほうを見る（7.5-01）
@@ -142,7 +144,7 @@
     const low = camera.position.y - E.Walk.groundY(...p) < 30;
     if (!(low && walkNear(p))) {
       const v = VIEWS[SC ? SC.start : "echigo"]();
-      E.Walk.enter([v.pos[0], v.pos[2]], [v.target[0] - v.pos[0], v.target[2] - v.pos[2]]);
+      walkNear([v.pos[0], v.pos[2]], [v.target[0] - v.pos[0], v.target[2] - v.pos[2]]); // 始めの点が立てない所（店先の台の上など）なら、近くの立てる所から（前は何も起きなかった。2026-12-30 浮島ヶ原で見つけた）
     }
     if (k === "uma") E.Walk.kawaru("uma"); markOn(k === "uma" ? "uma" : "walk");
   }
@@ -301,6 +303,7 @@
       else if (mouse.x < 2) { ray.setFromCamera(mouse, camera); E.Glossary.update(ray.ray.origin, ray.ray.direction, false); }
       if (E.Audio.on && (audioTick -= dt) < 0) { audioTick = 0.25; // 音の様子は1秒に4回だけ調べる
         E.Audio.update(0.25, { people: E.People.countNear(f.x, f.z, 25), water: waterDist(f.x, f.z), night: E.Lights.night, season: E.Season.current, day: E.Lights.night < 0.3, ame: E.Tenki ? E.Tenki.amounts().ame : 0, yaw: Math.atan2(dir.x, -dir.z) }); } } // 人と犬を歩かせる（見ている場所の近くだけ描く）
+    E.Kawagishi?.update(clock.getElapsedTime(), camera);
     if (E.waterTexture) E.waterTexture.offset.x = clock.getElapsedTime() * 0.004; // 水面の波をゆっくり流す
     E.Gake.update(camera);
     E.Tenki?.update(dt, camera.position); // 降る雨を見ている所へ

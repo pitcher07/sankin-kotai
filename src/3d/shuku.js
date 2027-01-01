@@ -400,7 +400,7 @@
   // 通りに面して鳥居、参道の奥に社殿（正面の屋根を長く葺きおろす）、まわりに鎮守の木。p.w・p.d＝境内の間口・奥行(m)
   // mori_m のある境内（社の森。南湖の鶴嶺八幡宮）は、両脇に2列ずつ木を足す（まん中の参道の幅 12m はあける）
   const jinjaTrees = (w, d, p) => { const t = [[-w / 2 + 2.5, d - 3], [w / 2 - 2.5, d - 4], [-w / 2 + 2, d * 0.5], [w / 2 - 2, d * 0.45], [0, d - 1.5]];
-    if (p?.mori_m) for (let z = 8; z < d - 6; z += 7) for (const s of [-1, 1]) t.push([s * (w / 2 - 3), z], [s * (w / 2 - 10), z + 3.5]);
+    if (p?.mori_m) for (let z = 8; z < d - 6; z += 7) for (const s of [-1, 1]) { t.push([s * (w / 2 - 3), z]); if (w / 2 - 10 >= 4.5) t.push([s * (w / 2 - 10), z + 3.5]); } // 内側の列は、参道をふさぐ狭い境内（間口 29m 未満）には植えない（2026-12-31）
     return t; };
   function jinja(p, ground = () => 0) {
     const g = new THREE.Group(), w = p.w || 14, d = p.d || 30, shiraki = lambert(0xb8a888), wood = lambert(PALETTE.woodDark);
@@ -656,7 +656,7 @@
   }
   FA.kinds.kuhi = kuhi;
   FA.blockOf.kuhi = () => [[-0.75, 0.75, -0.45, 0.45]];
-  FA.gloss.kuhi = (p) => ["句碑", 1.9, 0.6, 0, p.name];
+  FA.gloss.kuhi = (p) => [p.term || "句碑", 1.9, 0.6, 0, p.name];
   // 石燈籠：台石・竿（丸い柱）・中台・火袋（四方に火口）・六角の笠・宝珠。高さ 約2.2m。形・大きさは創作
   function toro(p, ground = () => 0) {
     const g = new THREE.Group(), st = lambert(0x8d877d), cs = [[-0.4, -0.4], [0.4, 0.4], [0.4, -0.4], [-0.4, 0.4]].map(([x, z]) => ground(x, z)), lo = Math.min(...cs) - 0.1, y0 = Math.max(...cs) + 0.15;

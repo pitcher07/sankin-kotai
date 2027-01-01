@@ -33,7 +33,7 @@
       // 雪：その列の距離で、雪線の見える角（地面の目の高さ eye から。帯と同じく vBase だけ下げる）より上
       float d = max(vDist, 1000.0), sA = atan((snowLine - d * d * 0.87 / 12742000.0 - eye) / d) + vBase;
       vec3 c = mix(col, snowCol, smoothstep(sA - 0.0004, sA + 0.0004, vAng));
-      c *= mix(0.32, 1.0, light);
+      c *= mix(0.1, 1.0, smoothstep(0.35, 0.95, light)); // 夜は下の平野と同じくらい暗く（10.1-11。0.32 だと、夜の空より近い丘のほうが明るく浮いた）
       // 霞：帯ごとの濃さ（季節の倍）＋すそほど濃く（山のすその線から上 0.7度ほどでぼかす）。すその線より下は霞の色だけ
       float r = vAng - vBase, h = min(0.9, hazeK * hazeF);
       float k = h + (1.0 - h) * 0.5 * (1.0 - smoothstep(-0.001, 0.012, r));

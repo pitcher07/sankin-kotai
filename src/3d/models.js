@@ -15,7 +15,7 @@
   // ---------- 場面に要る部品だけ読む ----------
   // 施設の種類（facilities の kind）・層 → 部品の名前。部品の .js は src/assets/models/<名前>.js（build.mjs が作る）
   const NEED = {
-    tera: ["sanmon", "tera_hondo", "tera_shoro", "komono"], honjin: ["honjin_mon", "honjin_genkan", "komono"], jinja: ["torii", "jinja_shaden", "komono"],
+    hanazono: ["honjin_mon", "komono"], tera: ["sanmon", "tera_hondo", "tera_shoro", "komono"], honjin: ["honjin_mon", "honjin_genkan", "komono"], jinja: ["torii", "jinja_shaden", "komono"],
     torii: ["torii", "komono"], mitsuke: ["mitsuke_doi", "boji"], kosatsu: ["kosatsu"], ido: ["ido"], rojikido: ["rojikido"], kido: ["kido"], jishinban: ["jishinban"],
     kakejaya: ["kakejaya"], hinaichi: ["hinaichi"], iori: ["iori", "hei", "komono"], jizo: ["jizo"], boji: ["boji"], dohyo: ["komono"], keijo: ["keijo", "hei"], kobashi: ["kobashi"],
     watashiba: ["watashiba"], kawakaisho: ["kawakaisho"], okido: ["okido"], ushigoya: ["ushigoya", "gyusha", "hei"],

@@ -16,6 +16,7 @@
     g.fillStyle = "#e9dfc8"; g.fillRect(0, 0, c.width, c.height);
     E.Kaido?.paintMap(g, PPM); // 道中の場面：土地利用を淡く
     g.fillStyle = "#c9bea4"; each(D.blocks, poly);
+    E.Kaido?.paintMizu(g, PPM); // 池・沼・城の堀
     g.fillStyle = "#5f86a6"; each(D.water_full, poly);
     g.lineCap = "round"; g.lineJoin = "round";
     for (const f of D.roads.features) {

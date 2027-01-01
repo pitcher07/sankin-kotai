@@ -58,7 +58,7 @@
     }
     const mesh = (v, mat, uv, name) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); if (uv) g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = name; grp.add(m); return m; };
     flush();
-    mesh(wv, new THREE.MeshLambertMaterial({ color: 0x5d7f86, side: THREE.DoubleSide }), null, "用水の水面");
+    const mizu = mesh(wv, new THREE.MeshLambertMaterial({ color: 0x5d7f86, side: THREE.DoubleSide }), null, "用水の水面"); if (E.waterNormal) mizu.userData.normalMat = E.waterNormal; // 冬の雪を水面に積もらせない（10.1-11）
     mesh(bv, new THREE.MeshLambertMaterial({ color: 0x3e3a30, side: THREE.DoubleSide }), null, "用水の底");
     // 渡り板：水路を横切る厚板（幅 1.6m、長さ＝水路の幅＋縁石の外まで）
     const { box, lambert, PALETTE } = E.Machiya.parts, wood = lambert(PALETTE.wood), pg = new THREE.Group();

@@ -1,6 +1,584 @@
 // 場面の一覧。tools/lib/scene_index.mjs が作る（手で書き換えない）。読む画面：src/dochu.html・src/3d/travel.js
 window.SCENE_INDEX = [
  {
+  "key": "kanbara-shuku",
+  "kind": "宿場",
+  "title": "蒲原宿",
+  "lead": "東海道15番目の宿。御殿山のすそと駿河の海にはさまれた、海と山の宿。東の端に山が迫り、西の端で道がかぎの手に折れる。元禄の大波のあと浜から山ぎわへ移り、山すそに寺と社、南には浜へ下る道が何本も通る。広重の「夜之雪」の宿",
+  "km": [
+   -67.9,
+   -65.89
+  ],
+  "gates": [
+   -67.33,
+   -66.19
+  ],
+  "start": "machi",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "higashi",
+    "label": "東の木戸"
+   },
+   {
+    "key": "suwa",
+    "label": "諏訪神社"
+   },
+   {
+    "key": "honjin",
+    "label": "平岡本陣"
+   },
+   {
+    "key": "machi",
+    "label": "宿の通り"
+   },
+   {
+    "key": "toiya",
+    "label": "問屋場と山居沢川"
+   },
+   {
+    "key": "kosatsu",
+    "label": "高札場"
+   },
+   {
+    "key": "yasaka",
+    "label": "八坂神社の石段"
+   },
+   {
+    "key": "ore",
+    "label": "西の折れ"
+   },
+   {
+    "key": "nishi",
+    "label": "西の木戸"
+   },
+   {
+    "key": "waka",
+    "label": "和歌宮神社"
+   },
+   {
+    "key": "hama",
+    "label": "吹上の浜"
+   },
+   {
+    "key": "shio",
+    "label": "塩浜と塩焼き小屋"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "一里塚"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "小金村",
+    "ll": [
+     138.595653,
+     35.116748
+    ],
+    "out": [
+     138.595547,
+     35.116725
+    ],
+    "km": -67.86
+   },
+   "edo": {
+    "side": "edo",
+    "label": "七難坂の手前の松並木",
+    "ll": [
+     138.613171,
+     35.123868
+    ],
+    "out": [
+     138.613261,
+     35.12392
+    ],
+    "km": -65.92
+   }
+  },
+  "mb": 2
+ },
+ {
+  "key": "fujikawa",
+  "kind": "道中",
+  "title": "富士川の渡しと岩淵",
+  "lead": "道中の場面 ― 間の宿 岩淵の小休本陣と栗の粉餅の茶屋の前を過ぎ、坂を下って富士川の岸へ。日本三大急流のひとつを、流されながら斜めに渡る渡し舟。広い川原を歩いて、もう一筋を渡り、松の茂る水神の森へ。川上に富士",
+  "km": [
+   -62.95,
+   -60.78
+  ],
+  "gates": null,
+  "start": "watashi",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "watashi",
+    "label": "富士川の渡し"
+   },
+   {
+    "key": "fuji",
+    "label": "川原の富士"
+   },
+   {
+    "key": "suijin",
+    "label": "水神の森"
+   },
+   {
+    "key": "yashiro",
+    "label": "水神社"
+   },
+   {
+    "key": "saka",
+    "label": "岩淵の坂"
+   },
+   {
+    "key": "machi",
+    "label": "岩淵の家並み"
+   },
+   {
+    "key": "honjin",
+    "label": "小休本陣 常盤家"
+   },
+   {
+    "key": "masugata",
+    "label": "かぎの手の折れ"
+   },
+   {
+    "key": "shinpoin",
+    "label": "新豊院"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "岩淵の一里塚"
+   },
+   {
+    "key": "kashi",
+    "label": "岩淵河岸の高瀬舟"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "中之郷村",
+    "ll": [
+     138.617361,
+     35.147436
+    ],
+    "out": [
+     138.617297,
+     35.147363
+    ],
+    "km": -62.94
+   },
+   "edo": {
+    "side": "edo",
+    "label": "松岡村",
+    "ll": [
+     138.631149,
+     35.155707
+    ],
+    "out": [
+     138.631259,
+     35.155707
+    ],
+    "km": -60.78
+   }
+  },
+  "mb": 1.5
+ },
+ {
+  "key": "yoshiwara-shuku",
+  "kind": "宿場",
+  "title": "吉原宿と左富士",
+  "lead": "東海道14番目の宿。高潮で2度 場所を移り、田の中を北へ大きく曲がる道の先にできた、本陣2軒の大きな宿。曲がり道の松並木では、東海道でもめずらしく、京へ上る人の左に富士が見える「左富士」。江戸へ下る行列では、振り返ると松の間に見える",
+  "km": [
+   -56.02,
+   -52.97
+  ],
+  "gates": [
+   -55.82,
+   -54.41
+  ],
+  "start": "machi",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "hidari",
+    "label": "左富士"
+   },
+   {
+    "key": "wada",
+    "label": "和田川の土橋"
+   },
+   {
+    "key": "higashi",
+    "label": "東の木戸"
+   },
+   {
+    "key": "honjin",
+    "label": "長谷川本陣"
+   },
+   {
+    "key": "kami",
+    "label": "神尾本陣"
+   },
+   {
+    "key": "toiya",
+    "label": "問屋場と高札場"
+   },
+   {
+    "key": "machi",
+    "label": "宿の通り"
+   },
+   {
+    "key": "ore",
+    "label": "かぎの手の折れ"
+   },
+   {
+    "key": "tenjin",
+    "label": "天神社"
+   },
+   {
+    "key": "yotoku",
+    "label": "陽徳寺"
+   },
+   {
+    "key": "nishi",
+    "label": "西の木戸と小潤井川"
+   },
+   {
+    "key": "akuoji",
+    "label": "悪王子社"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "依田橋の一里塚"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "依田原新田の松並木",
+    "ll": [
+     138.678104,
+     35.160646
+    ],
+    "out": [
+     138.678037,
+     35.160574
+    ],
+    "km": -55.98
+   },
+   "edo": {
+    "side": "edo",
+    "label": "依田橋の松並木",
+    "ll": [
+     138.698346,
+     35.150511
+    ],
+    "out": [
+     138.698416,
+     35.150441
+    ],
+    "km": -53
+   }
+  },
+  "mb": 2
+ },
+ {
+  "key": "ukishima",
+  "kind": "道中",
+  "title": "浮島ヶ原と柏原",
+  "lead": "道中の場面 ― 沼田新田の一里塚から柏原の立場へ。街道は砂の高まりの上をまっすぐ東へ。北は葦の茂る浮島沼と田で、その向こうにさえぎるもののない富士と愛鷹山。南は松の砂丘をはさんで駿河の海",
+  "km": [
+   -49.25,
+   -47.2
+  ],
+  "gates": null,
+  "start": "bogaku",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "fuji",
+    "label": "浮島沼と富士"
+   },
+   {
+    "key": "matsu",
+    "label": "松並木の富士"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "一里塚"
+   },
+   {
+    "key": "mura",
+    "label": "柏原の家並み"
+   },
+   {
+    "key": "tera",
+    "label": "立円寺"
+   },
+   {
+    "key": "bogaku",
+    "label": "望嶽碑と富士"
+   },
+   {
+    "key": "yashiro",
+    "label": "六王子神社"
+   },
+   {
+    "key": "honjin",
+    "label": "柏原本陣"
+   },
+   {
+    "key": "chaya",
+    "label": "茶屋と蒲焼"
+   },
+   {
+    "key": "tanaka",
+    "label": "田の中の社"
+   },
+   {
+    "key": "hama",
+    "label": "浜"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "沼田新田の松並木",
+    "ll": [
+     138.734524,
+     35.137362
+    ],
+    "out": [
+     138.734416,
+     35.137376
+    ],
+    "km": -49.2
+   },
+   "edo": {
+    "side": "edo",
+    "label": "植田新田の松並木",
+    "ll": [
+     138.755613,
+     35.134218
+    ],
+    "out": [
+     138.755723,
+     35.134214
+    ],
+    "km": -47.24
+   }
+  },
+  "mb": 2.3
+ },
+ {
+  "key": "hara-shuku",
+  "kind": "宿場",
+  "title": "原宿",
+  "lead": "東海道13番目の宿。富士を真正面に見る、砂の高まりの上の細長い宿。本陣のとなりには、大名もシーボルトも訪れた花の庭「帯笑園」。白隠さんの松蔭寺、北には葦と深田の浮島ヶ原、南には松の砂丘と駿河の海",
+  "km": [
+   -44.95,
+   -42.1
+  ],
+  "gates": [
+   -43.75,
+   -42.31
+  ],
+  "start": "machi",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "asafuji",
+    "label": "原の富士と鶴"
+   },
+   {
+    "key": "higashi",
+    "label": "東の木戸"
+   },
+   {
+    "key": "honjin",
+    "label": "渡辺本陣"
+   },
+   {
+    "key": "toiya",
+    "label": "問屋場"
+   },
+   {
+    "key": "kosatsu",
+    "label": "高札場と浅間神社"
+   },
+   {
+    "key": "taisho",
+    "label": "帯笑園"
+   },
+   {
+    "key": "shoin",
+    "label": "松蔭寺"
+   },
+   {
+    "key": "machi",
+    "label": "宿の通り"
+   },
+   {
+    "key": "rokken",
+    "label": "六軒町"
+   },
+   {
+    "key": "ichirizuka",
+    "label": "一里塚"
+   },
+   {
+    "key": "hama",
+    "label": "浜と松原"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "原の一里塚の先",
+    "ll": [
+     138.780767,
+     35.1301
+    ],
+    "out": [
+     138.780662,
+     35.130127
+    ],
+    "km": -44.9
+   },
+   "edo": {
+    "side": "edo",
+    "label": "大塚新田の松並木",
+    "ll": [
+     138.808964,
+     35.121094
+    ],
+    "out": [
+     138.809059,
+     35.121049
+    ],
+    "km": -42.14
+   }
+  },
+  "mb": 2.9
+ },
+ {
+  "key": "numazu-shuku",
+  "kind": "宿場",
+  "title": "沼津宿",
+  "lead": "宿場の場面 ― 出口町の見附から平町の見附まで約1.8km。水野家5万石の沼津城の足もとを、狩野川ぞいに折れ曲がって通る城下町の宿。本陣3・脇本陣1、旅籠55軒。南に千本松原",
+  "km": [
+   -37.95,
+   -34.95
+  ],
+  "gates": [
+   -37.16,
+   -35.33
+  ],
+  "start": "ote",
+  "views": [
+   {
+    "key": "overview",
+    "label": "俯瞰"
+   },
+   {
+    "key": "ote",
+    "label": "大手門"
+   },
+   {
+    "key": "kawaguruwa",
+    "label": "川廓の堀"
+   },
+   {
+    "key": "sanju",
+    "label": "三重櫓"
+   },
+   {
+    "key": "honjin",
+    "label": "本陣の前"
+   },
+   {
+    "key": "toiya",
+    "label": "問屋場"
+   },
+   {
+    "key": "yokocho",
+    "label": "通横町"
+   },
+   {
+    "key": "honcho",
+    "label": "本町"
+   },
+   {
+    "key": "fudatsuji",
+    "label": "札辻の橋"
+   },
+   {
+    "key": "kawa",
+    "label": "狩野川"
+   },
+   {
+    "key": "tasogare",
+    "label": "川ぞい"
+   },
+   {
+    "key": "matsubara",
+    "label": "千本松原"
+   },
+   {
+    "key": "fuji",
+    "label": "富士を望む"
+   }
+  ],
+  "exits": {
+   "kamigata": {
+    "side": "kamigata",
+    "label": "東間門村",
+    "ll": [
+     138.847134,
+     35.099598
+    ],
+    "out": [
+     138.847041,
+     35.099646
+    ],
+    "km": -37.9
+   },
+   "edo": {
+    "side": "edo",
+    "label": "日吉村の松並木",
+    "ll": [
+     138.87203,
+     35.099492
+    ],
+    "out": [
+     138.872136,
+     35.099514
+    ],
+    "km": -34.98
+   }
+  },
+  "mb": 2.7
+ },
+ {
   "key": "mishima-shuku",
   "kind": "宿場",
   "title": "三島宿",
@@ -171,7 +749,7 @@ window.SCENE_INDEX = [
     "km": -26.88
    }
   },
-  "mb": 2
+  "mb": 2.1
  },
  {
   "key": "yamanaka",
@@ -526,7 +1104,7 @@ window.SCENE_INDEX = [
     "km": -9.84
    }
   },
-  "mb": 2
+  "mb": 2.1
  },
  {
   "key": "yumoto",
@@ -605,7 +1183,7 @@ window.SCENE_INDEX = [
     "km": -4.54
    }
   },
-  "mb": 2.9
+  "mb": 3
  },
  {
   "key": "odawara-shuku",
@@ -805,7 +1383,7 @@ window.SCENE_INDEX = [
     "km": 3.76
    }
   },
-  "mb": 2.9
+  "mb": 3
  },
  {
   "key": "oiso-shuku",
@@ -887,7 +1465,7 @@ window.SCENE_INDEX = [
     "km": 17.18
    }
   },
-  "mb": 1.6
+  "mb": 1.7
  },
  {
   "key": "oiso",
@@ -1116,7 +1694,7 @@ window.SCENE_INDEX = [
     "km": 23.12
    }
   },
-  "mb": 1.7
+  "mb": 1.8
  },
  {
   "key": "nango",
@@ -1681,7 +2259,7 @@ window.SCENE_INDEX = [
     "km": 57.08
    }
   },
-  "mb": 3
+  "mb": 3.1
  },
  {
   "key": "kawasaki-shuku",
@@ -1776,7 +2354,7 @@ window.SCENE_INDEX = [
     "km": 66.62
    }
   },
-  "mb": 1.7
+  "mb": 1.8
  },
  {
   "key": "omori",

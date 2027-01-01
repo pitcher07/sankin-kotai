@@ -87,6 +87,14 @@
       ctx.save(); ctx.translate(X(x), Y(z)); ctx.rotate(-p.rot); ctx.beginPath(); ctx.ellipse(0, 0, (p.d / 2 + 6) * ppm, (p.w / 2 + 5) * ppm, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
     ctx.restore();
   }
+  // 右上の地図の、池・沼・城の堀（minimap.js が、敷地を塗ったあと・道の前に呼ぶ。前は社や城の敷地の色の下に隠れるか、底の土の色で茶色に見えた。2026-12-30）
+  function paintMizu(g, ppm) {
+    if (!active) return;
+    const B = E.bounds, hori = (D.castle?.features || []).filter((f) => f.properties.kind === "moat" && f.geometry.type === "Polygon");
+    g.fillStyle = "#5f86a6"; for (const f of [...(D.ponds?.features || []), ...hori]) { g.beginPath(); for (const ring of f.geometry.coordinates) ring.forEach((c, i) => { const [x, z] = E.toLocal(...c); i ? g.lineTo((x - B.minX) * ppm, (z - B.minZ) * ppm) : g.moveTo((x - B.minX) * ppm, (z - B.minZ) * ppm); }); g.fill("evenodd"); }
+    // 葦の所は草の色を重ねる
+    g.fillStyle = "#8f9f78"; for (const Y of D.yoshi || []) for (let j = 0, s = Y.step_m; j < Y.rows; j++) for (let i = 0; i < Y.cols; i++) if (Y.values.charCodeAt(j * Y.cols + i) === 49) g.fillRect((Y.minX + i * s - B.minX) * ppm, (Y.minZ + j * s - B.minZ) * ppm, s * ppm + 0.6, s * ppm + 0.6);
+  }
   // 右上の地図の下地（minimap.js）：土地利用を淡く
   function paintMap(g, ppm) {
     if (!active) return;
@@ -137,6 +145,8 @@
     mayumi: { haru: 0xa2bc6e, natsu: 0x628e48, aki: 0xc0564c, hina: null, shogatsu: null, fuyu: null }, // 一里塚のまゆみ（檀。低い落葉樹。秋は赤い紅葉と桃色の実。2026-12-15 箱根の葭原久保）
     momi: { haru: 0x3c5a3a, natsu: 0x385634, aki: 0x3c5a3a, hina: 0x3c5a3a, shogatsu: 0x3e5a3c, fuyu: 0x465e44 }, // 一里塚の樅（もみ。常緑の針葉樹。2026-12-17 箱根の畑宿）
     sasa: { haru: 0x84a846, natsu: 0x6c953a, aki: 0x8a9c48, hina: 0x84a846, shogatsu: 0x959a52, fuyu: 0x959a52 },
+    yoshi: { haru: 0x9aa85c, natsu: 0x6f9a4c, aki: 0xb39d5c, hina: 0xbda878, shogatsu: 0xc2aa70, fuyu: 0xc2aa70 }, // 沼の葦（yoshi.js。春は枯れ残りに若い芽、夏は青葦、秋から冬は枯れた色）
+    yoshiho: { haru: null, natsu: null, aki: 0x9c8468, hina: 0xcbbc98, shogatsu: 0xcdbd98, fuyu: 0xcdbd98 }, // 葦の穂
     take: { haru: 0x7a9a4a, natsu: 0x6a8e42, aki: 0x7a9448, hina: 0x7a9a4a, shogatsu: 0x76904a, fuyu: 0x76904a },
     cone: { haru: 0x3a5434, natsu: 0x36502f, aki: 0x3a5434, hina: 0x3a5434, shogatsu: 0x3c5438, fuyu: 0x445a40 },
     grass: { haru: 0x8aa458, natsu: 0x6f9447, aki: 0xa89a58, hina: 0x8a9a5a, shogatsu: 0x9a8e60, fuyu: 0x9a8e60 },
@@ -212,7 +222,7 @@
   const groups = {}; // 季節で色を変える InstancedMesh：{ kind: [im, ...] }
   const K = {
     active, blockRects: [], blockCircles: [], glossaryItems: [],
-    paintGround, paintMap,
+    paintGround, paintMap, paintMizu,
     build(scene) {
       if (!active) return null;
       const root = new THREE.Group(), add = (kind, obj) => { for (const im of obj.userData.parts || [obj]) (groups[kind] = groups[kind] || []).push(im); root.add(obj); };
@@ -233,7 +243,7 @@
       // 松並木
       const pines = feats.filter((f) => f.kind === "matsu").map((f) => place(f.p[0], E.elevLocal(...f.p) - 0.1, f.p[1], f.rot, f.s, f.lean, f.leanDir));
       { const t = instC(pineTrunk, lam(0x5a4636), pines), c = instC(pineCrown, leafM(), pines); root.add(t); add("matsu", c); ki([t, c], { model: "ki_matsu", mats: pines, color: (sn) => LEAF.matsu[sn] }); }
-      for (const f of feats) if (f.kind === "matsu") { this.blockCircles.push([f.p[0], f.p[1], 0.35 * f.s]); item("松並木", "街道の松", f.p[0], f.p[1], 1.2, 11 * f.s); }
+      for (const f of feats) if (f.kind === "matsu") { this.blockCircles.push([f.p[0], f.p[1], 0.35 * f.s]); item(f.matsubara ? "松原" : "松並木", f.matsubara || "街道の松", f.p[0], f.p[1], 1.2, 11 * f.s); }
       // 杉並木（sugi。箱根。9.2-03。2026-12-15）：林の針葉樹の形（coneCrown）を高さ 4.2倍・横 1.9倍にした大杉（s＝1 で高さ約 26m、枝は 9m より上）。
       // 目のまわりは Blender の杉（ki_sugi）を同じ倍率で。葉の色は林の針葉樹と同じ
       const SUGI = new THREE.Matrix4().makeScale(1.9, 4.2, 1.9), sugis = feats.filter((f) => f.kind === "sugi").map((f) => place(f.p[0], E.elevLocal(...f.p) - 0.2, f.p[1], f.rot, f.s).multiply(SUGI));
@@ -245,6 +255,7 @@
       if (sasas.length) { const c = instC(sasaGeo, Object.assign(lam(0xffffff, { side: THREE.DoubleSide }), { name: "笹" }), sasas, LOD_SASA); // 名前「笹」：Godot の写実で細い株に替える印（tools/sasa.gd。7.2-10）
         add("sasa", c);
         feats.filter((f) => f.kind === "sasa").forEach((f, i) => { if (i % 12 === 0) item("笹やぶ", "道ばたの箱根竹", f.p[0], f.p[1], 0.9, 2 * f.s); }); }
+      for (const H of [E.Yoshi, E.Tori, E.Hana]) H?.build({ inst, instC, chunks, lam, add, root, LEAF, glossaryItems: this.glossaryItems }); // 沼の葦原（yoshi.js）・田や沼の鳥（tori.js）・帯笑園の花（hara.js）。10.1-04
       // 一里塚：塚（草の色）と、上の榎
       const ichi = feats.filter((f) => f.kind === "ichirizuka");
       const mm = ichi.map((f) => place(f.p[0], Math.min(...[[-4, 0], [4, 0], [0, -4], [0, 4], [0, 0]].map(([a, b]) => E.elevLocal(f.p[0] + a, f.p[1] + b))) - 0.5, f.p[1], f.rot, 1));
@@ -270,8 +281,13 @@
       // 名のある木（ki。南湖の鶴嶺八幡宮の大イチョウ）：広葉樹の形を s 倍にし、横はさらに 1.4倍
       const kis = feats.filter((f) => f.kind === "ki");
       if (kis.length) { const km = kis.map((f) => place(f.p[0], E.elevLocal(...f.p) - 0.3, f.p[1], 0.7, f.s).multiply(new THREE.Matrix4().makeScale(1.4, 1, 1.4))); // 横に 1.4倍（幹が太く、葉が横に広い大木）
-        { const t = instC(leafTrunk, lam(0x5a4a3a), km), c = instC(leafCrown, leafM(), km); root.add(t); add("ichou", c); ki([t, c], { model: "ki_kouyou", mats: km, color: (sn) => LEAF.ichou[sn], fix: FIXL }); }
-        for (const f of kis) { this.blockCircles.push([f.p[0], f.p[1], 0.35 * f.s]); item(f.term || "イチョウ", f.name, f.p[0], f.p[1], 1.6 * f.s, 5.5 * f.s); } }
+        const isM = (f) => f.tree === "matsu", ic = km.filter((_, i) => !isM(kis[i])), mt = kis.filter(isM).map((f) => place(f.p[0], E.elevLocal(...f.p) - 0.1, f.p[1], 0.7, f.s, 0.05, 1)); // tree：matsu＝名のある松（松蔭寺のすり鉢松。10.1-04）、ほかは銀杏
+        if (ic.length) { const t = instC(leafTrunk, lam(0x5a4a3a), ic), c = instC(leafCrown, leafM(), ic); root.add(t); add("ichou", c); ki([t, c], { model: "ki_kouyou", mats: ic, color: (sn) => LEAF.ichou[sn], fix: FIXL }); }
+        if (mt.length) { const t = instC(pineTrunk, lam(0x5a4636), mt), c = instC(pineCrown, leafM(), mt); root.add(t); add("matsu", c); ki([t, c], { model: "ki_matsu", mats: mt, color: (sn) => LEAF.matsu[sn] }); }
+        // すり鉢松（suribachi）：折れた枝の切り口に、雨よけに伏せた大きなすり鉢。折れた枝の太い幹を一本、低い所から横へ出し、その先に鉢をかぶせる（形は創作）
+        for (const f of kis.filter((v) => v.suribachi)) { const y = E.elevLocal(...f.p), g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.24, 2.4, 7), lam(0x5a4636)); b.position.set(0.75, 2.5, 0); b.rotation.z = -0.62; g.add(b);
+          const s = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.46, 0.36, 14), lam(0x7a3f2a)); s.position.set(1.5, 3.62, 0); s.rotation.z = -0.25; g.add(s); const r = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.49, 0.07, 14), lam(0x8a4a32)); r.position.set(1.46, 3.44, 0); r.rotation.z = -0.25; g.add(r); g.position.set(f.p[0], y, f.p[1]); g.rotation.y = f.rot || 0; root.add(g); }
+        for (const f of kis) { this.blockCircles.push([f.p[0], f.p[1], 0.35 * f.s]); isM(f) ? item(f.term || "松", f.name, f.p[0], f.p[1], 1.6, 10 * f.s) : item(f.term || "イチョウ", f.name, f.p[0], f.p[1], 1.6 * f.s, 5.5 * f.s); } }
       // 農家と屋敷林
       // 置く高さ：家の向きに回した四隅と辺の中ほどの地面の高さから。高い所に合わせ（0.6m までは埋める）、壁は低い所の地面まで下ろす。
       // 前は四隅を回さずに（東西・南北の向きのまま）測り、壁は 0.8m しか下ろさなかったので、斜面の家が浮いた（保土ヶ谷の遍照寺の下で 8.8m）

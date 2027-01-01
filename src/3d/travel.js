@@ -25,6 +25,9 @@
     }
     return out;
   }
+  // 東海道の宿の並び（箱根から西へ）。西の端の場面の「この先（○○宿・京の方）」に使う
+  const NISHI = "箱根 三島 沼津 原 吉原 蒲原 由比 興津 江尻 府中 鞠子 岡部 藤枝 島田 金谷 日坂 掛川 袋井 見附 浜松 舞坂 新居 白須賀 二川 吉田 御油 赤坂 藤川 岡崎 池鯉鮒 鳴海 宮 桑名 四日市 石薬師 庄野 亀山 関 坂下 土山 水口 石部 草津 大津".split(" ");
+  const nishiNoShuku = () => { const i = NISHI.findIndex((n) => LIST[idx]?.title === n + "宿"), n = i >= 0 && NISHI[i + 1]; return n ? n + "宿・" : ""; };
   const inZone = (ex, X, Z) => {
     const dx = X - ex.p[0], dz = Z - ex.p[1];
     if (ex.near) return Math.hypot(dx, dz) < ex.near;
@@ -47,7 +50,7 @@
     box.querySelector(".where").textContent = ex.x.where || (ex.x.near_m || ex.x.bridge ? ex.x.label : ex.x.label + "を出ました"); // where：借りた見附（borrow）は「○○宿 上方見附」とだけ出す
     box.querySelector(".msg").textContent = t
       ? `${word}${t.kind === "宿場" ? "の宿" : ""}へ：${t.title}` + (g == null ? "" : g > 0.3 ? `（道中 約${g.toFixed(1)}km は、まだ 3D にしていません）` : "（そのまま続きます）")
-      : ex.side === "kamigata" ? "この先（沼津宿・京の方）は、まだ作っていません" : "この先は、まだ作っていません"; // 西のいちばん端は三島宿（7.2-05。その先は 7.2-13＝企画書）
+      : ex.side === "kamigata" ? `この先（${nishiNoShuku()}京の方）は、まだ作っていません` : "この先は、まだ作っていません"; // 西のいちばん端の場面。次の宿の名は、宿の並びから（京都まで足していく。Phase 10）
     box.querySelector(".hint").textContent = ex.x.hint || "";
     box.querySelector(".go").hidden = !t;
     box.querySelector(".go").textContent = `${t ? t.title : ""}へ進む${window.EDO_DEV?.key("（Enter）") ?? "（Enter）"}`;

@@ -68,7 +68,9 @@
     eachPoly(D.water_full, (c) => { ctx.beginPath(); c.forEach(path); ctx.fill("evenodd"); });
     if (cut) {
       ctx.globalCompositeOperation = "lighter";
-      for (const f of [...(D.castle?.features || []), ...(D.ponds?.features || [])]) if (f.properties.kind === "moat") { ctx.fillStyle = `rgb(0,${Math.max(0, Math.min(255, Math.round(f.properties.level * 10)))},255)`; ctx.beginPath(); f.geometry.coordinates.forEach(path); ctx.fill("evenodd"); }
+      for (const f of [...(D.castle?.features || []), ...(D.ponds?.features || [])]) if (f.properties.kind === "moat") { ctx.fillStyle = `rgb(0,${Math.max(0, Math.min(255, Math.round(f.properties.level * 10)))},255)`; ctx.beginPath(); f.geometry.coordinates.forEach(path); ctx.fill("evenodd");
+        // 石垣の堀は、縁から陸がわ 0.55m の地面も描かない（天端の石 0.9m の下）。近くの石垣は上ほど陸へ引っこむので、地面の端や、地面の組の合わせ目のすそが石垣の前に出て、緑のすじに見えた（2026-12-30 沼津城）
+        if (f.properties.bank === "ishigaki") { ctx.globalCompositeOperation = "lighten"; ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.1 * res; ctx.lineJoin = "round"; for (const r of f.geometry.coordinates) { ctx.beginPath(); path(r); ctx.closePath(); ctx.stroke(); } ctx.globalCompositeOperation = "lighter"; } }
       if (D.gogan) { const tc = document.createElement("canvas"); tc.width = cv.width; tc.height = cv.height; const tx = tc.getContext("2d");
         tx.fillStyle = "#fff"; eachPoly(D.water_full, (c) => { tx.beginPath(); c.forEach((ring) => ring.forEach((p, i) => { const [x, z] = E.toLocal(...p); i ? tx.lineTo((x - B.minX) * res, (z - B.minZ) * res) : tx.moveTo((x - B.minX) * res, (z - B.minZ) * res); })); tx.fill("evenodd"); });
         tx.globalCompositeOperation = "source-in"; tx.strokeStyle = `rgb(0,${Math.max(0, Math.round((E.WATER_LEVEL - 0.6) * 10))},255)`; tx.lineWidth = 10 * 2 * res; tx.lineCap = "round"; tx.lineJoin = "round";
@@ -236,7 +238,7 @@
     // 冬の雪は「上を向いた面」を白くする（style.js）。水面に雪が積もらないよう、輪郭線用の面の向きの描画では水面を横向きとして描く
     const wn = new THREE.MeshNormalMaterial({ side: THREE.DoubleSide });
     wn.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(1.0, 0.0, 0.0);"); };
-    wn.customProgramCacheKey = () => "water-normal"; water.userData.normalMat = wn;
+    wn.customProgramCacheKey = () => "water-normal"; water.userData.normalMat = wn; E.waterNormal = wn; // 堀・沼（castle.js）・用水（yosui.js）の水面も使う
     scene.add(water); E.freeze(ground); E.freeze(water); // 動かない物（geo.js。水面の波は模様だけ動かす）
 
     // 石垣：水域の縁に沿って、川底から岸の高さまでの壁を立てる（地形メッシュのギザギザを隠す）。

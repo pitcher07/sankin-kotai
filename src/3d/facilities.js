@@ -83,10 +83,10 @@
     F.add(box(W, 0.12, 0.1, dark, 0, 2.26, z0 - 0.02));                                           // 鴨居
     // 腰高障子：左に1枚、右に2枚を重ねて寄せ、まん中をあける。手前の1枚に「自身番」
     F.add(frontPlane(0.9, 1.75, shojiTex(""), -1.3, 0.45 + 0.875, z0 - 0.03));
-    g.add(frontPlane(0.9, 1.75, shojiTex("自身番"), 0.85, 0.45 + 0.875, z0 - 0.06)); // 「自身番」の障子は近くの形にも重ねる
+    g.add(frontPlane(0.9, 1.75, shojiTex(p.term || "自身番"), 0.85, 0.45 + 0.875, z0 - 0.06)); // 「自身番」の障子は近くの形にも重ねる
     F.add(frontPlane(0.9, 1.75, shojiTex(""), 1.3, 0.45 + 0.875, z0 - 0.03));
     // 提灯（軒先から下げる。光は lights.js）
-    const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 10, 1, true), chochinTex("自身番")); lp.position.set(-0.75, 2.0, z0 - 0.3); g.add(lp); // 提灯は近くの形にも重ねる（字の絵を使うので Blender の自身番には入れていない）
+    const lp = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 10, 1, true), chochinTex(p.term || "自身番")); lp.position.set(-0.75, 2.0, z0 - 0.3); g.add(lp); // 提灯は近くの形にも重ねる（字の絵を使うので Blender の自身番には入れていない）
     for (const y of [2.27, 1.73]) g.add(box(0.42, 0.04, 0.42, lambert(PALETTE.black), -0.75, y, z0 - 0.3));
     g.add(box(0.02, 0.4, 0.02, dark, -0.75, 2.48, z0 - 0.3));
     // 捕物の三つ道具（突棒・刺股・袖搦）を、2本の柱に渡した台に立てかける
